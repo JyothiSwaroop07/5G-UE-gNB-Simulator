@@ -17,6 +17,7 @@ class NasHandler:
             c.IDENTITY_REQUEST: self.on_identity_request,
             c.STATUS_5GMM: self.on_status,
             c.DL_NAS_TRANSPORT: self.on_dl_nas_transport,
+            c.DEREGISTRATION_ACCEPT: self.on_deregistration_accept,
         }
 
     def handle(self, buf):
@@ -99,6 +100,10 @@ class NasHandler:
     def on_service_accept(self, m):
         log.info("UE: *** Service Accept received ***")
         self.ue.service_accepted = True
+
+    def on_deregistration_accept(self, m):
+        log.info("UE: *** Deregistration Accept received ***")
+        self.ue.dereg_accepted = True
 
     def on_status(self, m):
         cause = m[3] if len(m) > 3 else None

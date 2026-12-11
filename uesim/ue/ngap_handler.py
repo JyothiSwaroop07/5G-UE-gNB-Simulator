@@ -13,6 +13,12 @@ class NgapHandler:
     def update_amf_id(self, m):
         self.ue.amf_id = m.ies.get(IE["AMF-UE-NGAP-ID"], self.ue.amf_id)
 
+    def update_amf_id_from_release(self, m):
+        """UE Context Release Command carries UE-NGAP-IDs, not AMF-UE-NGAP-ID."""
+        ids = m.ies.get(IE["UE-NGAP-IDs"])
+        if ids:
+            self.ue.amf_id = ids[1]["aMF-UE-NGAP-ID"] if ids[0] == "uE-NGAP-ID-pair" else ids[1]
+
     def deliver_nas(self, m):
         """Pass the message's top-level NAS-PDU, if any, to the UE."""
         nas = m.ies.get(IE["NAS-PDU"])

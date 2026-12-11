@@ -20,6 +20,8 @@ def parse_args():
     sub = ap.add_subparsers(dest="command", required=True)
     for name, helptext in SIMPLE_COMMANDS:
         sub.add_parser(name, help=helptext)
+    d = sub.add_parser("deregister", help="UE-initiated deregistration")
+    d.add_argument("--switch-off", action="store_true", help="switch-off type (no Accept expected)")
     m = sub.add_parser("mobility", help="Mobility Registration Update to target gNB")
     m.add_argument("gnb", type=int, help="target gNB ID, e.g. 2 or 3")
     m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
@@ -43,7 +45,11 @@ def request(path, req):
 
 def main():
     a = parse_args()
-    args = {"gnb": a.gnb, "tac": a.tac} if a.command == "mobility" else {}
+    args = {}
+    if a.command == "mobility":
+        args = {"gnb": a.gnb, "tac": a.tac}
+    elif a.command == "deregister":
+        args = {"switch_off": a.switch_off}
     try:
         resp = request(a.socket, {"command": a.command, "args": args})
         if resp["ok"]:

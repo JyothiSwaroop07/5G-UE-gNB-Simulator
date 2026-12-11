@@ -15,17 +15,14 @@ def status(state, args):
                "pdu_ip": ue.pdu_ip}
     }
 
-
 def start(state, args):
     return state.start()
-
 
 def register(state, args):
     if state.ue.registered:
         raise RuntimeError("UE is already registered")
     state.ue.register()
     return "Initial registration completed on gNB%d." % state.ue.gnb.id
-
 
 def pdu(state, args):
     if not state.ue.registered:
@@ -35,13 +32,18 @@ def pdu(state, args):
     state.ue.pdu_session()
     return "PDU session procedure completed; UE IP=%s" % state.ue.pdu_ip
 
-
 def release(state, args):
     if not state.ue.context_active:
         raise RuntimeError("UE has no active RAN context to release")
     state.ue.release()
     return "UE context released on gNB%d; UE is CM-IDLE." % state.ue.gnb.id
 
+def deregister(state, args):
+    if not state.ue.registered:
+        raise RuntimeError("Register the UE first")
+    switch_off = bool(args.get("switch_off"))
+    state.ue.deregister(switch_off)
+    return "UE deregistered (%s) on gNB%d." % ("switch-off" if switch_off else "normal", state.ue.gnb.id)
 
 def mobility(state, args):
     if state.ue.context_active:
@@ -70,7 +72,7 @@ def close(state, args):
 COMMANDS = {
     "status": status, "start": start, "register": register, "pdu": pdu,
     "release": release, "idle": release, "mobility": mobility,
-    "paging": paging, "close": close,
+    "paging": paging, "close": close, "deregister": deregister,
 }
 ALLOWED_BEFORE_START = {"status", "start"}
 

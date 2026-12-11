@@ -1,0 +1,98 @@
+{
+  "amf": {
+    "ip": "192.168.138.53",
+    "port": 38412,
+    "local": "",
+    "timeout": "30s"
+  },
+  "plmn": {
+    "mcc": "404",
+    "mnc": "30"
+  },
+  "gnb_id_bits": 32,
+  "gnbs": [
+    {
+      "gnb_id": 1,
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000001",
+        "000002"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 2,
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000002",
+        "000003"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 3,
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000003",
+        "000004"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 4,
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000004",
+        "000005"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 5,
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000005",
+        "00000b"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    }
+  ],
+  "ue": {
+    "imsi": "404300000000001",
+    "k": "12345678912345678912345678912345",
+    "opc": "98765432198765432198765432198765",
+    "apn": "internet"
+  },
+  "scenario": {
+    "paging_retries_before_response": 4,
+    "paging_wait_timeout": "600s",
+    "procedure_timeout": "60s",
+    "pdu_session_id": 1,
+    "n3_ip": ""
+  }
+}

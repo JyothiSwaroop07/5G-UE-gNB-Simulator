@@ -1,0 +1,72 @@
+"""UE state and its public procedures. Logic lives in the handlers and procedures/."""
+from ..nas.security import SecurityContext
+from ..ngap import messages
+from ..utils import plmn_bytes
+from .nas_handler import NasHandler
+from .ngap_handler import NgapHandler
+from .procedures import mobility, pdu_session, registration, release, service_request
+
+
+class Ue:
+    def __init__(self, cfg, gnb, scen):
+        self.cfg, self.gnb, self.scen = cfg, gnb, scen
+        u = cfg["ue"]
+        self.imsi = u["imsi"]
+        self.k = bytes.fromhex(u["k"])
+        self.opc = bytes.fromhex(u["opc"])
+        self.dnn = u.get("apn", "internet")
+        self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
+        self.msin = self.imsi[len(self.mcc) + len(self.mnc):]
+        self.snn = ("5G:mnc%03d.mcc%s.3gppnetwork.org" % (int(self.mnc), self.mcc)).encode()
+
+        # RAN / core identifiers
+        self.ran_id = 0
+        self.amf_id = None
+        self.s_tmsi = None   # (set_id, pointer, tmsi bytes)
+        self.guti_plmn = plmn_bytes(self.mcc, self.mnc)
+        self.amf_region_id = None
+
+        # procedure state
+        self.registered = False
+        self.context_active = False
+        self.service_accepted = False
+        self.pdu_accept = False
+        self.pdu_ip = None
+        self.reg_req = b""
+        self.psi = scen.get("pdu_session_id", 1)
+
+        self.security = SecurityContext()
+        self.nas = NasHandler(self)
+        self.ngap = NgapHandler(self)
+
+    # ---- uplink ----------------------------------------------------------
+    def initial_ue(self, nas, cause, s_tmsi=None):
+        """First message of a new RRC connection (allocates a new RAN-UE-NGAP-ID)."""
+        self.ran_id += 1
+        self.amf_id = None
+        self.gnb.send(messages.initial_ue_message(self.ran_id, nas, self.gnb.uli(), cause, s_tmsi),
+                      "InitialUEMessage")
+
+    def ul_nas(self, nas):
+        self.gnb.send(messages.uplink_nas_transport(self.amf_id, self.ran_id, nas, self.gnb.uli()),
+                      "UplinkNASTransport")
+
+    def ul_protected(self, plain, sht):
+        self.ul_nas(self.security.protect(plain, sht))
+
+    # ---- procedures ------------------------------------------------------
+    def register(self):
+        registration.run(self)
+
+    def pdu_session(self):
+        pdu_session.run(self)
+
+    def release(self):
+        release.run(self)
+
+    def mobility_update(self, target_gnb, tac=None):
+        mobility.run(self, target_gnb, tac)
+
+    def wait_paging_then_service_request(self):
+        service_request.wait_paging(self)
+        service_request.run(self)

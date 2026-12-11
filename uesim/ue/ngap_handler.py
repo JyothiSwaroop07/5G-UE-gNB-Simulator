@@ -1,0 +1,49 @@
+"""gNB-side reaction to downlink NGAP messages concerning the UE."""
+import logging
+
+from ..ngap import IE, messages
+
+log = logging.getLogger("sim")
+
+
+class NgapHandler:
+    def __init__(self, ue):
+        self.ue = ue
+
+    def update_amf_id(self, m):
+        self.ue.amf_id = m.ies.get(IE["AMF-UE-NGAP-ID"], self.ue.amf_id)
+
+    def deliver_nas(self, m):
+        """Pass the message's top-level NAS-PDU, if any, to the UE."""
+        nas = m.ies.get(IE["NAS-PDU"])
+        if nas:
+            self.ue.nas.handle(bytes(nas))
+
+    def initial_context_setup(self, m):
+        ue = self.ue
+        items = m.ies.get(IE["PDUSessionResourceSetupListCxtReq"])
+        res = ue.gnb.setup_items_response(items, ue.scen.get("n3_ip")) if items else None
+        ue.gnb.send(messages.initial_context_setup_response(ue.amf_id, ue.ran_id, res),
+                    "InitialContextSetupResponse")
+        ue.context_active = True
+        log.info("gNB%d: Initial Context Setup Response sent", ue.gnb.id)
+        for it in items or []:
+            if it.get("nAS-PDU"):
+                ue.nas.handle(bytes(it["nAS-PDU"]))
+
+    def pdu_session_resource_setup(self, m):
+        ue = self.ue
+        items = m.ies.get(IE["PDUSessionResourceSetupListSUReq"], [])
+        res = ue.gnb.setup_items_response(items, ue.scen.get("n3_ip"))
+        ue.gnb.send(messages.pdu_session_resource_setup_response(ue.amf_id, ue.ran_id, res),
+                    "PDUSessionResourceSetupResponse")
+        log.info("gNB%d: PDU Session Resource Setup Response sent", ue.gnb.id)
+        for it in items:
+            if it.get("pDUSessionNAS-PDU"):
+                ue.nas.handle(bytes(it["pDUSessionNAS-PDU"]))
+
+    def release_complete(self):
+        ue = self.ue
+        ue.gnb.send(messages.ue_context_release_complete(ue.amf_id, ue.ran_id),
+                    "UEContextReleaseComplete")
+        ue.context_active = False

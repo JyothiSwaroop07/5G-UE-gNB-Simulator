@@ -1,0 +1,60 @@
+"""Send one UE/gNB operation to the persistent simulator daemon."""
+import argparse
+import json
+import socket
+import sys
+
+from . import SOCKET_PATH
+
+SIMPLE_COMMANDS = [
+    ("status", "Show gNB and UE state"), ("register", "Initial UE registration"),
+    ("pdu", "Establish PDU session"), ("release", "Release UE context / enter CM-IDLE"),
+    ("idle", "Alias for release"), ("paging", "Wait for paging and answer at configured retry"),
+    ("close", "Close all SCTP associations and stop daemon"),
+]
+
+
+def parse_args():
+    ap = argparse.ArgumentParser(description="5G UE test control")
+    ap.add_argument("--socket", default=SOCKET_PATH)
+    sub = ap.add_subparsers(dest="command", required=True)
+    for name, helptext in SIMPLE_COMMANDS:
+        sub.add_parser(name, help=helptext)
+    m = sub.add_parser("mobility", help="Mobility Registration Update to target gNB")
+    m.add_argument("gnb", type=int, help="target gNB ID, e.g. 2 or 3")
+    m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
+    return ap.parse_args()
+
+
+def request(path, req):
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as s:
+        s.connect(path)
+        s.sendall((json.dumps(req) + "\n").encode())
+        data = b""
+        while not data.endswith(b"\n"):
+            part = s.recv(65536)
+            if not part:
+                break
+            data += part
+    if not data:
+        raise RuntimeError("No response from simulator daemon")
+    return json.loads(data.decode())
+
+
+def main():
+    a = parse_args()
+    args = {"gnb": a.gnb, "tac": a.tac} if a.command == "mobility" else {}
+    try:
+        resp = request(a.socket, {"command": a.command, "args": args})
+        if resp["ok"]:
+            result = resp["result"]
+            print(json.dumps(result, indent=2) if isinstance(result, (dict, list)) else result)
+        else:
+            print("ERROR:", resp["error"], file=sys.stderr)
+            sys.exit(1)
+    except FileNotFoundError:
+        print("Simulator is not running. Start it with: python3 start_gnbs.py", file=sys.stderr)
+        sys.exit(2)
+    except Exception as e:
+        print("ERROR:", e, file=sys.stderr)
+        sys.exit(1)

@@ -1,6 +1,7 @@
 """Plain (unprotected) uplink NAS messages."""
 from ..utils import snssai_bytes
 from . import constants as c
+from .identity import imeisv as encode_imeisv
 
 
 def _mm(message_type, body=b""):
@@ -44,11 +45,10 @@ def authentication_response(res_star):
     return _mm(c.AUTHENTICATION_RESPONSE, bytes([0x2D, 0x10]) + res_star)
 
 
-def security_mode_complete(initial_nas, imeisv_requested):
+def security_mode_complete(initial_nas, imeisv_requested, imeisv=None):
     body = b""
-    if imeisv_requested:
-        d = [int(ch) for ch in "3554201234567890"]
-        ident = bytes([(d[0] << 4) | 0x03]) + bytes((d[2 * i] << 4) | d[2 * i - 1] for i in range(1, 8))
+    if imeisv_requested and imeisv:
+        ident = encode_imeisv(imeisv)
         body += bytes([0x77]) + _lv_e(ident)
     body += bytes([0x71]) + _lv_e(initial_nas)
     return _mm(c.SECURITY_MODE_COMPLETE, body)

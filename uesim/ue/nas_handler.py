@@ -60,7 +60,11 @@ class NasHandler:
         if (ea, ia) != (0, 1):
             raise RuntimeError("AMF selected NEA%d/NIA%d, simulator supports only NEA0/NIA1" % (ea, ia))
         self.ue.security.activate(ia)
-        plain = encoder.security_mode_complete(self.ue.reg_req, parser.imeisv_requested(m))
+        plain = encoder.security_mode_complete(
+            self.ue.reg_req,
+            parser.imeisv_requested(m),
+            getattr(self.ue, "imeisv", None),
+        )
         log.info("UE: Security Mode Command (NEA0/NIA1) -> Complete")
         self.ue.ul_protected(plain, c.SHT_NEW_CONTEXT)
 

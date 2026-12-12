@@ -21,6 +21,15 @@ class Ue:
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
         self.msin = self.imsi[len(self.mcc) + len(self.mnc):]
         self.snn = ("5G:mnc%03d.mcc%s.3gppnetwork.org" % (int(self.mnc), self.mcc)).encode()
+        self.imei = u.get("imei", "").strip()
+        self.svn = u.get("svn", "").strip()
+        configured_imeisv = u.get("imeisv", "").strip()
+        if configured_imeisv:
+            self.imeisv = configured_imeisv
+        elif self.imei and self.svn:
+            self.imeisv = self.imei + self.svn
+        else:
+            self.imeisv = None
 
         # RAN / core identifiers
         self.ran_id = 0

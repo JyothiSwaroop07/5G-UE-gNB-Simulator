@@ -26,6 +26,11 @@ def registration_request(registration_type, ksi, mobile_id, slices):
 def registration_complete():
     return _mm(c.REGISTRATION_COMPLETE)
 
+
+def configuration_update_complete():
+    return _mm(c.CONFIGURATION_UPDATE_COMPLETE)
+
+
 def deregistration_request(ksi, switch_off, mobile_id):
     # high nibble: ngKSI; low nibble: switch-off bit | access type 1 (3GPP)
     dereg_type = ((ksi & 0x07) << 4) | (0x08 if switch_off else 0) | 0x01

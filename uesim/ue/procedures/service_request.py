@@ -44,10 +44,35 @@ def wait_paging(ue):
 def run(ue):
     plain = encoder.service_request(ue.security.ksi, identity.s_tmsi_identity(ue.s_tmsi))
     ue.service_accepted = False
+    ue.configuration_update_received = False
+    ue.configuration_update_complete = False
     ue.initial_ue(ue.security.protect(plain, c.SHT_INTEGRITY), "mt-Access", ue.s_tmsi)
-    while not ue.service_accepted:
-        m = ue.gnb.wait({PROC["InitialContextSetup"], PROC["DownlinkNASTransport"]})
+
+    grace_end = None
+    while True:
+        if ue.configuration_update_complete:
+            break
+
+        timeout = None
+        if grace_end is not None:
+            remaining = grace_end - time.time()
+            if remaining <= 0:
+                break
+            timeout = remaining
+
+        try:
+            m = ue.gnb.wait({PROC["InitialContextSetup"], PROC["DownlinkNASTransport"]}, timeout)
+        except TimeoutError:
+            if grace_end is not None:
+                break
+            raise
+
         ue.ngap.update_amf_id(m)
         if m.code == PROC["InitialContextSetup"]:
             ue.ngap.initial_context_setup(m)
         ue.ngap.deliver_nas(m)
+
+        if ue.service_accepted and grace_end is None:
+            grace_end = time.time() + 2.0
+        if ue.service_accepted and ue.configuration_update_received:
+            break

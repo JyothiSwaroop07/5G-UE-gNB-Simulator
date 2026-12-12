@@ -18,6 +18,7 @@ class NasHandler:
             c.STATUS_5GMM: self.on_status,
             c.DL_NAS_TRANSPORT: self.on_dl_nas_transport,
             c.DEREGISTRATION_ACCEPT: self.on_deregistration_accept,
+            c.CONFIGURATION_UPDATE_COMMAND: self.on_configuration_update_command,
         }
 
     def handle(self, buf):
@@ -119,10 +120,23 @@ class NasHandler:
     def on_5gsm(self, sm):
         mt = sm[3]
         if mt == c.PDU_SESSION_ACCEPT:
+            psi = sm[1]
+            ip = parser.pdu_address(sm)
+
+            self.ue.accepted_psi = psi
+            self.ue.pdu_sessions[psi] = ip
             self.ue.pdu_accept = True
-            self.ue.pdu_ip = parser.pdu_address(sm) or self.ue.pdu_ip
+            self.ue.pdu_ip = ip or self.ue.pdu_ip
+
             log.info("UE: PDU Session %d established, UE IP = %s", sm[1], self.ue.pdu_ip)
+            self.ue.next_psi = psi + 1
         elif mt == c.PDU_SESSION_REJECT:
             raise RuntimeError("PDU Session Establishment Reject (5GSM cause 0x%02x)" % sm[4])
         else:
             log.info("UE: 5GSM type 0x%02x ignored", mt)
+
+    def on_configuration_update_command(self, m):
+        log.info("UE: 5GMM Configuration Update Command received -> sending Complete")
+        self.ue.configuration_update_received = True
+        self.ue.ul_protected(encoder.configuration_update_complete(), c.SHT_INTEGRITY_CIPHERED)
+        self.ue.configuration_update_complete = True

@@ -8,7 +8,7 @@ from . import SOCKET_PATH
 
 SIMPLE_COMMANDS = [
     ("status", "Show gNB and UE state"), ("register", "Initial UE registration"),
-    ("pdu", "Establish PDU session"), ("release", "Release UE context / enter CM-IDLE"),
+    ("release", "Release UE context / enter CM-IDLE"),
     ("idle", "Alias for release"), ("paging", "Wait for paging and answer at configured retry"),
     ("close", "Close all SCTP associations and stop daemon"),
 ]
@@ -25,6 +25,8 @@ def parse_args():
     m = sub.add_parser("mobility", help="Mobility Registration Update to target gNB")
     m.add_argument("gnb", type=int, help="target gNB ID, e.g. 2 or 3")
     m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
+    pdu = sub.add_parser("pdu", help="PDU session establishment")
+    pdu.add_argument("apn", nargs="?", default=None, help="optional APN, uses config.json default if not specified")
     return ap.parse_args()
 
 
@@ -50,6 +52,8 @@ def main():
         args = {"gnb": a.gnb, "tac": a.tac}
     elif a.command == "deregister":
         args = {"switch_off": a.switch_off}
+    elif a.command == "pdu":
+        args = {"apn": a.apn}
     try:
         resp = request(a.socket, {"command": a.command, "args": args})
         if resp["ok"]:

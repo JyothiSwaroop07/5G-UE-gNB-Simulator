@@ -15,6 +15,9 @@ class Ue:
         self.k = bytes.fromhex(u["k"])
         self.opc = bytes.fromhex(u["opc"])
         self.dnn = u.get("apn", "internet")
+        self.pdu_sessions = {}
+        self.accepted_psi = None
+        self.next_psi = scen.get("pdu_session_id", 1)
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
         self.msin = self.imsi[len(self.mcc) + len(self.mnc):]
         self.snn = ("5G:mnc%03d.mcc%s.3gppnetwork.org" % (int(self.mnc), self.mcc)).encode()
@@ -30,6 +33,8 @@ class Ue:
         self.registered = False
         self.context_active = False
         self.service_accepted = False
+        self.configuration_update_received = False
+        self.configuration_update_complete = False
         self.dereg_accepted = False
         self.pdu_accept = False
         self.pdu_ip = None
@@ -59,8 +64,8 @@ class Ue:
     def register(self):
         registration.run(self)
 
-    def pdu_session(self):
-        pdu_session.run(self)
+    def pdu_session(self, apn=None):
+        pdu_session.run(self, apn)
 
     def release(self):
         release.run(self)

@@ -12,7 +12,9 @@ def status(state, args):
                "context_active": ue.context_active,
                "serving_gnb": ue.gnb.id,
                "s_tmsi_available": ue.s_tmsi is not None,
-               "pdu_ip": ue.pdu_ip}
+               "pdu_ip": ue.pdu_ip,
+               "pdu_sessions": ue.pdu_sessions,
+               "next_psi": ue.next_psi}
     }
 
 def start(state, args):
@@ -29,8 +31,13 @@ def pdu(state, args):
         raise RuntimeError("Register the UE first")
     if not state.ue.context_active:
         raise RuntimeError("UE is CM-IDLE; perform Service Request or mobility procedure first")
-    state.ue.pdu_session()
-    return "PDU session procedure completed; UE IP=%s" % state.ue.pdu_ip
+
+    apn = args.get("apn")
+    state.ue.pdu_session(apn)
+    psi = state.ue.accepted_psi
+    ip = state.ue.pdu_sessions.get(psi)
+    return "PDU session %d procedure completed; DNN=%s UE IP=%s" % (
+        psi, apn or state.ue.dnn, ip)
 
 def release(state, args):
     if not state.ue.context_active:

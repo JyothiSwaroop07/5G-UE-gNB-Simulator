@@ -1,4 +1,4 @@
-"""Mobility registration update through a target gNB."""
+"""Registration update from CM-IDLE: mobility (new gNB), periodic, or re-registration with GUTI."""
 import logging
 import time
 
@@ -9,22 +9,31 @@ from . import registration
 
 log = logging.getLogger("sim")
 
+NAMES = {
+    c.REGISTRATION_INITIAL: "Initial Registration (5G-GUTI)",
+    c.REGISTRATION_MOBILITY: "Mobility Registration Update",
+    c.REGISTRATION_PERIODIC: "Periodic Registration Update",
+}
 
-def run(ue, target_gnb, tac=None):
+
+def run(ue, target_gnb, tac=None, registration_type=c.REGISTRATION_MOBILITY):
+    name = NAMES[registration_type]
+
     if not ue.registered or ue.s_tmsi is None:
         raise RuntimeError("UE must be initially registered")
     if ue.context_active:
         raise RuntimeError("Release the current UE context first (CM-IDLE required)")
 
-    target_gnb.select_tac(tac)
+    # same gNB and no TAC given: keep the current TAC
+    if target_gnb is not ue.gnb or tac is not None:
+        target_gnb.select_tac(tac)
     ue.gnb = target_gnb
     ue.registered = False
 
     # also kept for the Security Mode Complete NAS container
-    ue.reg_req = registration.build_request(ue, c.REGISTRATION_MOBILITY, use_guti=True)
+    ue.reg_req = registration.build_request(ue, registration_type, use_guti=True)
     ue.initial_ue(ue.security.protect(ue.reg_req, c.SHT_INTEGRITY), "mo-Signalling", ue.s_tmsi)
-    log.info("UE: Mobility Registration Update sent via gNB%d TAC=%s",
-             ue.gnb.id, ue.gnb.active_tac.hex())
+    log.info("UE: %s sent via gNB%d TAC=%s", name, ue.gnb.id, ue.gnb.active_tac.hex())
 
     deadline = time.time() + parse_dur(ue.scen.get("procedure_timeout", "60s"))
     while not ue.registered:
@@ -45,4 +54,4 @@ def run(ue, target_gnb, tac=None):
 
         ue.ngap.deliver_nas(m)
 
-    log.info("UE: Mobility Registration Update accepted on gNB%d", ue.gnb.id)
+    log.info("UE: %s accepted on gNB%d", name, ue.gnb.id)

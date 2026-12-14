@@ -22,6 +22,10 @@ def parse_args():
         sub.add_parser(name, help=helptext)
     d = sub.add_parser("deregister", help="UE-initiated deregistration")
     d.add_argument("--switch-off", action="store_true", help="switch-off type (no Accept expected)")
+    for name, helptext in [("periodic", "Periodic registration update on the serving gNB (UE must be idle)"),
+                           ("reregister", "Registration with the stored 5G-GUTI on the serving gNB (UE must be idle)")]:
+        r = sub.add_parser(name, help=helptext)
+        r.add_argument("--tac", help="report this TAC instead of the current one (6 hex digits)")
     m = sub.add_parser("mobility", help="Mobility Registration Update to target gNB")
     m.add_argument("gnb", type=int, help="target gNB ID, e.g. 2 or 3")
     m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
@@ -52,6 +56,8 @@ def main():
         args = {"gnb": a.gnb, "tac": a.tac}
     elif a.command == "deregister":
         args = {"switch_off": a.switch_off}
+    elif a.command in ("periodic", "reregister"):
+        args = {"tac": a.tac}
     elif a.command == "pdu":
         args = {"apn": a.apn}
     try:

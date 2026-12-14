@@ -52,6 +52,22 @@ def deregister(state, args):
     state.ue.deregister(switch_off)
     return "UE deregistered (%s) on gNB%d." % ("switch-off" if switch_off else "normal", state.ue.gnb.id)
 
+def _require_idle_registered(state):
+    if not state.ue.registered or state.ue.s_tmsi is None:
+        raise RuntimeError("Register the UE first")
+    if state.ue.context_active:
+        raise RuntimeError("Release UE context first; this starts from CM-IDLE")
+
+def periodic(state, args):
+    _require_idle_registered(state)
+    state.ue.periodic_update(args.get("tac"))
+    return "Periodic Registration Update accepted on gNB%d; UE context is active." % state.ue.gnb.id
+
+def reregister(state, args):
+    _require_idle_registered(state)
+    state.ue.reregister(args.get("tac"))
+    return "Registration with 5G-GUTI accepted on gNB%d; UE context is active." % state.ue.gnb.id
+
 def mobility(state, args):
     if state.ue.context_active:
         raise RuntimeError("Release UE context first; mobility test starts from CM-IDLE")
@@ -78,7 +94,7 @@ def close(state, args):
 
 COMMANDS = {
     "status": status, "start": start, "register": register, "pdu": pdu,
-    "release": release, "idle": release, "mobility": mobility,
+    "release": release, "idle": release, "periodic": periodic, "reregister": reregister, "mobility": mobility,
     "paging": paging, "close": close, "deregister": deregister,
 }
 ALLOWED_BEFORE_START = {"status", "start"}

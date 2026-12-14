@@ -4,7 +4,7 @@ from ..ngap import messages
 from ..utils import plmn_bytes
 from .nas_handler import NasHandler
 from .ngap_handler import NgapHandler
-from .procedures import mobility, pdu_session, registration, release, service_request, deregistration
+from .procedures import mobility, pdu_session, registration, reregistration, release, service_request, deregistration
 
 
 class Ue:
@@ -81,6 +81,12 @@ class Ue:
 
     def deregister(self, switch_off=False):
         deregistration.run(self, switch_off)
+
+    def periodic_update(self, tac=None):
+        reregistration.periodic(self, tac)
+
+    def reregister(self, tac=None):
+        reregistration.with_guti(self, tac)
 
     def mobility_update(self, target_gnb, tac=None):
         mobility.run(self, target_gnb, tac)

@@ -17,6 +17,8 @@ The daemon stays running so the SCTP connections and the UE state are kept betwe
 | `pdu dnn` | PDU session establishment with specified dnn, if not mentioned dnn, the dnn in the config.json will be considered as default |
 | `release` (or `idle`) | gNB releases the UE context, UE goes to idle |
 | `paging` | Waits for paging from the AMF, then sends a Service Request |
+| `periodic [--tac <tac>]` | Periodic registration update from idle, on the serving gNB |
+| `reregister [--tac <tac>]` | Registration using the stored 5G-GUTI from idle, on the serving gNB |
 | `mobility <gnb> [--tac <tac>]` | Mobility registration update through another gNB |
 | `deregister [--switch-off]` | UE-initiated deregistration |
 | `status` | Shows gNB and UE state |

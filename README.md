@@ -34,6 +34,7 @@ Security: NIA1 integrity and NEA0 (no ciphering) only.
 ```bash
 pip install pycrate CryptoMobile cryptography
 ```
+(Note: If the above Package installation doesnt work, use a python venv)
 
 ## Quick start
 

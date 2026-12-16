@@ -98,7 +98,8 @@ Works from connected or idle. A normal deregistration waits for the AMF's Accept
 | `amf.ip`, `amf.port` | AMF N2 address (SCTP, usually 38412) |
 | `amf.local` | Local IP to bind. Set this (see Notes) |
 | `amf.timeout` | How long to wait for AMF replies, e.g. `30s` |
-| `plmn.mcc`, `plmn.mnc` | PLMN used by all gNBs and the UE |
+| `plmn.mcc`, `plmn.mnc` | PLMN used by all gNBs|
+  `home_mcc`, `home_mnc` | Home PLMN of the UE|
 | `gnbs[]` | One entry per gNB: `gnb_id`, `tacs`, `snssais` |
 | `ue.imsi`, `ue.k`, `ue.opc` | Subscriber identity and keys |
 | `ue.apn` | DNN requested for the PDU session |

@@ -77,7 +77,7 @@ class NasHandler:
         log.info("UE: Identity Request received, requested identity type=%d", identity_type)
 
         if identity_type == 1:
-            mobile_id, name = identity.suci(ue.mcc, ue.mnc, ue.msin), "SUCI"
+            mobile_id, name = identity.suci(ue.home_mcc, ue.home_mnc, ue.msin), "SUCI"
         elif identity_type == 2:
             if ue.s_tmsi is None or ue.amf_region_id is None:
                 raise RuntimeError("Cannot respond with GUTI: identity unavailable")

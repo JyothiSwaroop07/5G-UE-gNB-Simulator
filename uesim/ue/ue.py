@@ -18,8 +18,17 @@ class Ue:
         self.pdu_sessions = {}
         self.accepted_psi = None
         self.next_psi = scen.get("pdu_session_id", 1)
+
+        #Serving network (gNBs, serving network name, GUTI)
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
-        self.msin = self.imsi[len(self.mcc) + len(self.mnc):]
+
+        # home network of the UE comes from the IMSI and may differ from the serving PLMN.
+        # MNC length: ue.mnc_len, else the serving MNC length if the MCC matches, else 2.
+        mnc_len = int(u.get("mnc_len") or (len(self.mnc) if self.imsi.startswith(self.mcc) else 2))
+        self.home_mcc = self.imsi[:3]
+        self.home_mnc = self.imsi[3:3 + mnc_len]
+        self.msin = self.imsi[3 + mnc_len:]
+
         self.snn = ("5G:mnc%03d.mcc%s.3gppnetwork.org" % (int(self.mnc), self.mcc)).encode()
         self.imei = u.get("imei", "").strip()
         self.svn = u.get("svn", "").strip()

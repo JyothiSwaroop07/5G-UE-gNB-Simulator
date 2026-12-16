@@ -15,7 +15,7 @@ def build_request(ue, registration_type=c.REGISTRATION_INITIAL, use_guti=False):
         mobile_id = identity.guti(ue.guti_plmn, ue.amf_region_id, ue.s_tmsi)
         ksi = ue.security.ksi & 0x07   # ngKSI of the current context
     else:
-        mobile_id = identity.suci(ue.mcc, ue.mnc, ue.msin)
+        mobile_id = identity.suci(ue.home_mcc, ue.home_mnc, ue.msin)
         ksi = c.KSI_NONE
     return encoder.registration_request(registration_type, ksi, mobile_id, ue.gnb.cfg["snssais"])
 

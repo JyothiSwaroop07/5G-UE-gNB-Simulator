@@ -5,8 +5,8 @@
     "local": "", 
     "timeout": "30s" },
   "plmn": {
-    "mcc": "404",
-    "mnc": "30"
+    "mcc": "405",
+    "mnc": "35"
   },
   "gnb_id_bits": 32,
   "gnbs": [

@@ -5,7 +5,7 @@ def status(state, args):
     ue = state.ue
     return {
         "started": state.started,
-        "gnbs": [{"gnb_id": gid, "connected": bool(g.sock),
+        "gnbs": [{"gnb_id": gid, "amf": g.amf_addr, "connected": bool(g.sock),
                   "tacs": [t.hex() for t in g.tacs],
                   "active_tac": g.active_tac.hex()} for gid, g in state.gnbs.items()],
         "ue": {"registered": ue.registered,

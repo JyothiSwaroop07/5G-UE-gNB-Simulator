@@ -26,13 +26,17 @@ class Gnb:
         self.timeout = parse_dur(amf.get("timeout", "30s"))
         self.sock = None
 
+    @property
+    def amf_addr(self):
+        return "%s:%s" % (self.amf["ip"], self.amf["port"])
+
     # ---- transport ------------------------------------------------------
     def connect(self):
         self.sock = Sctp((self.amf["ip"], self.amf["port"]), self.amf.get("local") or None, self.timeout)
         self._reader_thread = threading.Thread(target=self._reader, daemon=True,
                                                name="gnb%d-reader" % self.id)
         self._reader_thread.start()
-        log.info("gNB%d: SCTP up (local %s)", self.id, self.sock.local_ip())
+        log.info("gNB%d: SCTP up to AMF %s (local %s)", self.id, self.amf_addr, self.sock.local_ip())
 
     def _reader(self):
         while not self._reader_stop.is_set():
@@ -88,7 +92,7 @@ class Gnb:
         m = self.wait({PROC["NGSetup"]})
         if m.kind != "successfulOutcome":
             raise RuntimeError("gNB%d: NG Setup rejected: %s" % (self.id, m.ies.get(IE["Cause"])))
-        log.info("gNB%d: NG Setup OK (TACs %s)", self.id,
+        log.info("gNB%d: NG Setup OK with AMF %s (TACs %s)", self.id, self.amf_addr,
                  ",".join(t.hex() for t in self.tacs))
 
     # ---- helpers used by UE ---------------------------------------------

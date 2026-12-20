@@ -12,6 +12,7 @@ Msg = collections.namedtuple("Msg", "kind code name ies")
 
 
 def ngap_type(name):
+    name = name.replace("-", "_")
     """Find an ASN.1 type (e.g. a *Transfer structure) in whichever NGAP module defines it."""
     for modname in ("NGAP_IEs", "NGAP_PDU_Contents", "NGAP_Containers",
                     "NGAP_CommonDataTypes", "NGAP_PDU_Descriptions"):
@@ -20,6 +21,13 @@ def ngap_type(name):
             return getattr(mod, name)
     raise AttributeError("ASN.1 type %s not found in pycrate NGAP modules" % name)
 
+
+def dec_header(buf):
+    """Kind and procedure code only, for a message whose body pycrate cannot decode."""
+    if len(buf) < 2 or ((buf[0] >> 5) & 3) > 2:
+        return None
+    kind = ("initiatingMessage", "successfulOutcome", "unsuccessfulOutcome")[(buf[0] >> 5) & 3]
+    return Msg(kind, buf[1], "Undecoded(procedure %d)" % buf[1], {})
 
 def ie(key, crit, val, type_name=None):
     """One protocolIE. `key` indexes IE; `type_name` only if the ASN.1 type is named differently."""

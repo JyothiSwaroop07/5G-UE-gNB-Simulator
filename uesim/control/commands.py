@@ -79,6 +79,32 @@ def mobility(state, args):
     state.ue.mobility_update(state.gnbs[target], args.get("tac"))
     return "Mobility Registration Update accepted via gNB%d; UE context is active." % target
 
+def _handover_target(state, args):
+    ue = state.ue
+    if not ue.registered or not ue.context_active:
+        raise RuntimeError("UE must be registered and CM-CONNECTED for handover")
+    target = int(args["gnb"])
+    if target not in state.gnbs:
+        raise ValueError("Unknown gNB ID %s" % target)
+    if target == ue.gnb.id:
+        raise ValueError("Target gNB is already the serving gNB")
+    return state.gnbs[target]
+
+
+def xn_handover(state, args):
+    target = _handover_target(state, args)
+    source = state.ue.gnb.id
+    registered = state.ue.xn_handover(target, args.get("tac"), args.get("register"))
+    return "Xn handover gNB%d -> gNB%d done (Path Switch acknowledged)%s." % (
+        source, target.id, "; Mobility Registration Update accepted" if registered else "")
+
+
+def n2_handover(state, args):
+    target = _handover_target(state, args)
+    source = state.ue.gnb.id
+    registered = state.ue.n2_handover(target, args.get("tac"), args.get("register"))
+    return "N2 handover gNB%d -> gNB%d done%s." % (
+        source, target.id, "; Mobility Registration Update accepted" if registered else "")
 
 def paging(state, args):
     if state.ue.context_active:
@@ -96,6 +122,7 @@ COMMANDS = {
     "status": status, "start": start, "register": register, "pdu": pdu,
     "release": release, "idle": release, "periodic": periodic, "reregister": reregister, "mobility": mobility,
     "paging": paging, "close": close, "deregister": deregister,
+    "xn_handover": xn_handover, "n2_handover": n2_handover,
 }
 ALLOWED_BEFORE_START = {"status", "start"}
 

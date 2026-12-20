@@ -33,3 +33,70 @@ def response_transfer(qfis, n3_ip):
                 "transportLayerAddress": (ip, 32), "gTP-TEID": os.urandom(4)}),
             "associatedQosFlowList": [{"qosFlowIdentifier": q} for q in qfis]}})
         return obj.to_aper()
+
+def _gtp_tunnel(n3_ip):
+    ip = struct.unpack("!I", n3_ip)[0]
+    return ("gTPTunnel", {"transportLayerAddress": (ip, 32), "gTP-TEID": os.urandom(4)})
+
+
+def _encode(type_name, value):
+    obj = ngap_type(type_name)
+    with ASN_LOCK:
+        obj.set_val(value)
+        return obj.to_aper()
+
+
+def handover_required_transfer():
+    return _encode("HandoverRequiredTransfer", {})
+
+
+def handover_ack_transfer(qfis, n3_ip):
+    """Target gNB's new N3 tunnel, answering a Handover Request."""
+    return _encode("HandoverRequestAcknowledgeTransfer", {
+        "dL-NGU-UP-TNLInformation": _gtp_tunnel(n3_ip),
+        "qosFlowSetupResponseList": [{"qosFlowIdentifier": q} for q in qfis]})
+
+
+def path_switch_transfer(qfis, n3_ip):
+    """Target gNB's new N3 tunnel, sent in the Path Switch Request."""
+    return _encode("PathSwitchRequestTransfer", {
+        "dL-NGU-UP-TNLInformation": _gtp_tunnel(n3_ip),
+        "qosFlowAcceptedList": [{"qosFlowIdentifier": q} for q in qfis]})
+
+def _rrc_handover_preparation_information():
+    """Minimal valid RRC HandoverPreparationInformation (empty UE capability list)."""
+    from pycrate_asn1dir import RRCNR
+    obj = RRCNR.NR_InterNodeDefinitions.HandoverPreparationInformation
+    with ASN_LOCK:
+        obj.set_val({"criticalExtensions": ("c1", ("handoverPreparationInformation",
+                                                    {"ue-CapabilityRAT-List": []}))})
+        return obj.to_uper()
+
+
+def _rrc_handover_command():
+    """Minimal valid RRC HandoverCommand carrying an empty RRCReconfiguration."""
+    from pycrate_asn1dir import RRCNR
+    with ASN_LOCK:
+        rec = RRCNR.NR_RRC_Definitions.RRCReconfiguration
+        rec.set_val({"rrc-TransactionIdentifier": 0,
+                     "criticalExtensions": ("rrcReconfiguration", {})})
+        message = rec.to_uper()
+        obj = RRCNR.NR_InterNodeDefinitions.HandoverCommand
+        obj.set_val({"criticalExtensions": ("c1", ("handoverCommand",
+                                                    {"handoverCommandMessage": message}))})
+        return obj.to_uper()
+
+def source_to_target_container(plmn, source_cell, target_cell):
+    """Opaque to the AMF; carries the target cell the source gNB picked and the UE history."""
+    src = ("nR-CGI", {"pLMNIdentity": plmn, "nRCellIdentity": (source_cell, 36)})
+    return _encode("SourceNGRANNode-ToTargetNGRANNode-TransparentContainer", {
+        "rRCContainer": _rrc_handover_preparation_information(),
+        "targetCell-ID": ("nR-CGI", {"pLMNIdentity": plmn, "nRCellIdentity": (target_cell, 36)}),
+        "uEHistoryInformation": [{"lastVisitedCellInformation": ("nGRANCell", {
+            "globalCellID": src, "cellType": {"cellSize": "small"}, "timeUEStayedInCell": 10,
+            "hOCauseValue": ("radioNetwork", "handover-desirable-for-radio-reason")})}]})
+
+
+def target_to_source_container():
+    return _encode("TargetNGRANNode-ToSourceNGRANNode-TransparentContainer",
+                   {"rRCContainer": _rrc_handover_command()})

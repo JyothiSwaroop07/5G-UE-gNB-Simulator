@@ -5,6 +5,8 @@ from .codec import enc, ie
 def _ue_ids(amf_id, ran_id, crit):
     return [ie("AMF-UE-NGAP-ID", crit, amf_id), ie("RAN-UE-NGAP-ID", crit, ran_id)]
 
+def _global_gnb_id(plmn, gnb_id, gnb_id_bits):
+    return ("globalGNB-ID", {"pLMNIdentity": plmn, "gNB-ID": ("gNB-ID", (gnb_id, gnb_id_bits))})
 
 def ng_setup_request(plmn, gnb_id, gnb_id_bits, tacs, slices):
     snssais = [{"s-NSSAI": {"sST": bytes([s["sst"]]), "sD": bytes.fromhex(s["sd"])}}
@@ -14,8 +16,7 @@ def ng_setup_request(plmn, gnb_id, gnb_id_bits, tacs, slices):
                 {"pLMNIdentity": plmn, "tAISliceSupportList": snssais}]}
            for tac in tacs]
     ies = [
-        ie("GlobalRANNodeID", "reject",
-           ("globalGNB-ID", {"pLMNIdentity": plmn, "gNB-ID": ("gNB-ID", (gnb_id, gnb_id_bits))})),
+        ie("GlobalRANNodeID", "reject", _global_gnb_id(plmn, gnb_id, gnb_id_bits)),
         ie("RANNodeName", "ignore", "gnb%d" % gnb_id),
         ie("SupportedTAList", "reject", tas),
         ie("DefaultPagingDRX", "ignore", "v256", type_name="PagingDRX"),
@@ -65,3 +66,39 @@ def ue_context_release_request(amf_id, ran_id):
 def ue_context_release_complete(amf_id, ran_id):
     return enc("successfulOutcome", "UEContextRelease", "UEContextReleaseComplete",
                _ue_ids(amf_id, ran_id, "ignore"))
+
+
+# ---- handover -------------------------------------------------------------
+def handover_required(amf_id, ran_id, target, tai, session_items, container):
+    """target: (plmn, gnb_id, gnb_id_bits). tai: (plmn, tac)."""
+    plmn, gnb_id, bits = target
+    ies = _ue_ids(amf_id, ran_id, "reject") + [
+        ie("HandoverType", "reject", "intra5gs"),
+        ie("Cause", "ignore", ("radioNetwork", "handover-desirable-for-radio-reason")),
+        ie("TargetID", "reject", ("targetRANNodeID", {
+            "globalRANNodeID": _global_gnb_id(plmn, gnb_id, bits),
+            "selectedTAI": {"pLMNIdentity": tai[0], "tAC": tai[1]}})),
+        ie("PDUSessionResourceListHORqd", "reject", session_items),
+        ie("SourceToTarget-TransparentContainer", "reject", container)]
+    return enc("initiatingMessage", "HandoverPreparation", "HandoverRequired", ies)
+
+
+def handover_request_acknowledge(amf_id, ran_id, admitted_items, container):
+    ies = _ue_ids(amf_id, ran_id, "ignore") + [
+        ie("PDUSessionResourceAdmittedList", "ignore", admitted_items),
+        ie("TargetToSource-TransparentContainer", "reject", container)]
+    return enc("successfulOutcome", "HandoverResourceAllocation", "HandoverRequestAcknowledge", ies)
+
+
+def handover_notify(amf_id, ran_id, uli):
+    ies = _ue_ids(amf_id, ran_id, "reject") + [ie("UserLocationInformation", "ignore", uli)]
+    return enc("initiatingMessage", "HandoverNotification", "HandoverNotify", ies, "ignore")
+
+
+def path_switch_request(ran_id, source_amf_id, uli, sec_caps, switched_items):
+    ies = [ie("RAN-UE-NGAP-ID", "reject", ran_id),
+           ie("SourceAMF-UE-NGAP-ID", "reject", source_amf_id, type_name="AMF-UE-NGAP-ID"),
+           ie("UserLocationInformation", "ignore", uli),
+           ie("UESecurityCapabilities", "ignore", sec_caps),
+           ie("PDUSessionResourceToBeSwitchedDLList", "reject", switched_items)]
+    return enc("initiatingMessage", "PathSwitchRequest", "PathSwitchRequest", ies)

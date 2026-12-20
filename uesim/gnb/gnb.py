@@ -8,6 +8,7 @@ import time
 from ..ngap import IE, PROC, dec, messages, transfers
 from ..utils import parse_dur, plmn_bytes
 from .sctp import Sctp
+from ..ngap.codec import dec_header
 
 log = logging.getLogger("sim")
 
@@ -30,6 +31,10 @@ class Gnb:
     def amf_addr(self):
         return "%s:%s" % (self.amf["ip"], self.amf["port"])
 
+    @property
+    def cell_id(self):
+        return (self.id << 4) | 1
+
     # ---- transport ------------------------------------------------------
     def connect(self):
         self.sock = Sctp((self.amf["ip"], self.amf["port"]), self.amf.get("local") or None, self.timeout)
@@ -51,7 +56,11 @@ class Gnb:
                 m = dec(data)
             except Exception as e:
                 log.error("gNB%d: NGAP decode failed: %s (%s)", self.id, e, data.hex())
-                continue
+                m = dec_header(data)
+                # a Handover Command with a broken body is still a Handover Command
+                if m is None or m.code != PROC["HandoverPreparation"]:
+                    continue
+                log.warning("gNB%d: continuing with the header of the undecodable message", self.id)
             log.debug("gNB%d <- %s", self.id, m.name)
             if m.code == PROC["Paging"]:
                 log.info("gNB%d: Paging received", self.id)
@@ -107,7 +116,7 @@ class Gnb:
 
     def uli(self):
         return ("userLocationInformationNR", {
-            "nR-CGI": {"pLMNIdentity": self.plmn, "nRCellIdentity": ((self.id << 4) | 1, 36)},
+            "nR-CGI": {"pLMNIdentity": self.plmn, "nRCellIdentity": (self.cell_id, 36)},
             "tAI": {"pLMNIdentity": self.plmn, "tAC": self.active_tac}})
 
     def n3_ip(self, override):
@@ -121,4 +130,15 @@ class Gnb:
             out.append({"pDUSessionID": it["pDUSessionID"],
                         "pDUSessionResourceSetupResponseTransfer":
                             transfers.response_transfer(qfis, self.n3_ip(n3_override))})
+        return out
+    
+    def handover_admitted_items(self, items, n3_override):
+        """Answer the PDU sessions of a Handover Request with this gNB's new N3 tunnel."""
+        out = []
+        for it in items or []:
+            tr = it.get("handoverRequestTransfer")
+            qfis = transfers.decode_qfis(tr) if isinstance(tr, (bytes, bytearray)) else [1]
+            out.append({"pDUSessionID": it["pDUSessionID"],
+                        "handoverRequestAcknowledgeTransfer":
+                            transfers.handover_ack_transfer(qfis, self.n3_ip(n3_override))})
         return out

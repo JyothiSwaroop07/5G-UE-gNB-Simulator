@@ -4,7 +4,7 @@ from ..ngap import messages
 from ..utils import plmn_bytes
 from .nas_handler import NasHandler
 from .ngap_handler import NgapHandler
-from .procedures import mobility, pdu_session, registration, reregistration, release, service_request, deregistration
+from .procedures import mobility, pdu_session, registration, reregistration, release, service_request, deregistration, handover
 
 
 class Ue:
@@ -18,6 +18,7 @@ class Ue:
         self.pdu_sessions = {}
         self.accepted_psi = None
         self.next_psi = scen.get("pdu_session_id", 1)
+        self.qfis = [1]   # QoS flows of the PDU session reported during handover
 
         #Serving network (gNBs, serving network name, GUTI)
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
@@ -99,6 +100,12 @@ class Ue:
 
     def mobility_update(self, target_gnb, tac=None):
         mobility.run(self, target_gnb, tac)
+
+    def xn_handover(self, target_gnb, tac=None, register=None):
+        return handover.xn(self, target_gnb, tac, register)
+
+    def n2_handover(self, target_gnb, tac=None, register=None):
+        return handover.n2(self, target_gnb, tac, register)
 
     def wait_paging_then_service_request(self):
         service_request.wait_paging(self)

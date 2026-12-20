@@ -31,7 +31,19 @@ def parse_args():
     m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
     pdu = sub.add_parser("pdu", help="PDU session establishment")
     pdu.add_argument("apn", nargs="?", default=None, help="optional APN, uses config.json default if not specified")
-    return ap.parse_args()
+    for name, helptext in [("xn-handover", "Xn handover (Path Switch) of the connected UE to a target gNB"),
+                           ("n2-handover", "N2 handover (through the AMF) of the connected UE to a target gNB")]:
+        h = sub.add_parser(name, help=helptext)
+        h.add_argument("gnb", type=int, help="target gNB ID")
+        h.add_argument("--tac", help="target TAC in 6-hex-digit form")
+        h.add_argument("--register", dest="register", action="store_true", default=None,
+                       help="send a Mobility Registration Update after the handover "
+                            "(default: only when the target gNB uses a different AMF)")
+        h.add_argument("--no-register", dest="register", action="store_false", default=None,
+                       help="never send the Mobility Registration Update")
+    a = ap.parse_args()
+    a.command = a.command.replace("-", "_")
+    return a
 
 
 def request(path, req):
@@ -54,6 +66,8 @@ def main():
     args = {}
     if a.command == "mobility":
         args = {"gnb": a.gnb, "tac": a.tac}
+    elif a.command in ("xn_handover", "n2_handover"):
+        args = {"gnb": a.gnb, "tac": a.tac, "register": a.register}
     elif a.command == "deregister":
         args = {"switch_off": a.switch_off}
     elif a.command in ("periodic", "reregister"):

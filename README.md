@@ -91,6 +91,22 @@ register -> release -> deregister --switch-off
 
 Works from connected or idle. A normal deregistration waits for the AMF's Accept. With `--switch-off` the AMF sends no Accept.
 
+**Handovers**
+
+```
+register -> pdu -> xn-handover 2
+```
+Works from one gNB to other triggering PathSwitch Request, active PDU session is mandatory and the Handover triggered to different AMF's gNB gets failed.
+
+```
+register -> pdu -> n2-handover 2
+register -> pdu -> n2-handover 2 --no-register
+```
+
+Works for both intra-amf and inter-amf handovers, the arguement after n2-handover is the target gNB id. 
+
+The Registration trigger after handover notify is also customizable as stated (the registration presence and the delay before sending registration also i.e "handover_registration_delay" in config.json)
+
 ## Configuration (`config.json`)
 
 | Key | Meaning |
@@ -106,6 +122,7 @@ Works from connected or idle. A normal deregistration waits for the AMF's Accept
 | `scenario.paging_retries_before_response` | Pages to ignore before answering |
 | `scenario.paging_wait_timeout` | How long `paging` waits for the AMF |
 | `scenario.procedure_timeout` | Time limit for mobility and deregistration |
+| `handover_registration_delay` | Delay after HandoverNotify before sending Registration during n2-handover - it can be in ms, or s eg: 100ms/5s/2s |
 | `scenario.pdu_session_id` | PDU session ID to use |
 | `scenario.n3_ip` | N3 address in the session response. Empty uses the local IP |
 
@@ -140,7 +157,7 @@ uesim/
     ngap_handler.py    reacts to downlink NGAP messages
     procedures/        one file per procedure
       registration.py, pdu_session.py, release.py,
-      service_request.py, mobility.py, deregistration.py
+      service_request.py, mobility.py, deregistration.py, handover.py
   control/           daemon and client
     server.py          socket server
     client.py          command-line parsing

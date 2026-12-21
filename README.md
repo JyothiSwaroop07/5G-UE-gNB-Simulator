@@ -124,6 +124,7 @@ The Registration trigger after handover notify is also customizable as stated (t
 | `scenario.paging_retries_before_response` | Pages to ignore before answering |
 | `scenario.paging_wait_timeout` | How long `paging` waits for the AMF |
 | `scenario.procedure_timeout` | Time limit for mobility and deregistration |
+| `scenario.registration_complete_delay` | Delay after receiving Registration Accept and before sending Registration Complete; accepts durations such as `500ms` or `2s` (default `0s`) |
 | `handover_registration_delay` | Delay after HandoverNotify before sending Registration during n2-handover - it can be in ms, or s eg: 100ms/5s/2s |
 | `scenario.pdu_session_id` | PDU session ID to use |
 | `scenario.n3_ip` | N3 address in the session response. Empty uses the local IP |

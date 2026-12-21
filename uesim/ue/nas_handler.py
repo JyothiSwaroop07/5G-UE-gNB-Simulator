@@ -1,9 +1,11 @@
 """Dispatch of downlink NAS messages and the UE's reaction to each."""
 import logging
+import time
 
 from .. import crypto
 from ..nas import constants as c
 from ..nas import encoder, identity, parser
+from ..utils import parse_dur
 
 log = logging.getLogger("sim")
 
@@ -97,6 +99,10 @@ class NasHandler:
                      set_id, ptr, tmsi.hex())
         elif ue.s_tmsi is None:
             raise RuntimeError("Registration Accept did not provide a 5G-GUTI")
+        delay = parse_dur(ue.scen.get("registration_complete_delay", "0s"), default=0.0)
+        if delay > 0:
+            log.info("UE: delaying Registration Complete by %.3fs", delay)
+            time.sleep(delay)
         ue.ul_protected(encoder.registration_complete(), c.SHT_INTEGRITY_CIPHERED)
         ue.registered = True
         ue.context_active = True

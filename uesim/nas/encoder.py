@@ -19,8 +19,11 @@ def registration_request(registration_type, ksi, mobile_id, slices):
     )
     ngksi_and_type = bytes([(ksi << 4) | (registration_type & 0x07)])
     m = _mm(c.REGISTRATION_REQUEST, ngksi_and_type + _lv_e(mobile_id))
+    m += bytes([0x10, 0x01, 0x00])            # 5GMM capability: nothing supported
     m += bytes([0x2E, 0x02, 0x80, 0x40])      # UE security capability: EA0, IA1
     m += bytes([0x2F, len(nssai)]) + nssai    # requested NSSAI
+    m += bytes([0xB0])                        # MICO indication: none
+    m += bytes([0x53, 0x01, 0x00])            # 5GS update type: no additional info
     return m
 
 

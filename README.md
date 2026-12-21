@@ -20,6 +20,8 @@ The daemon stays running so the SCTP connections and the UE state are kept betwe
 | `periodic [--tac <tac>]` | Periodic registration update from idle, on the serving gNB |
 | `reregister [--tac <tac>]` | Registration using the stored 5G-GUTI from idle, on the serving gNB |
 | `mobility <gnb> [--tac <tac>]` | Mobility registration update through another gNB |
+| `n2-handover <gnb> [--no-register]` | N2 handover through other gnb (can be intra-amf or inter-amf) |
+| `xn-handover <gnb>` | Xn Handover for inter-gnb or intra-gnb support | 
 | `deregister [--switch-off]` | UE-initiated deregistration |
 | `status` | Shows gNB and UE state |
 | `close` | Closes all SCTP connections and stops the daemon |

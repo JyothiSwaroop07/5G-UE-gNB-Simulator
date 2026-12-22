@@ -22,6 +22,8 @@ def parse_args():
         sub.add_parser(name, help=helptext)
 
     pm = sub.add_parser("pdu-modify", help="UE-requested PDU session modification (request a QoS rule / flow)")
+    
+    #arguement for the PDU session ID, QFI, 5QI, GBR, remote IP/port, protocol, direction, and segregation
     pm.add_argument("--psi", type=int, help="PDU session ID (default: the configured one)")
     pm.add_argument("--qfi", type=int, help="QFI of the requested rule (default: the default flow, "
                                            "or the next free QFI with --5qi)")

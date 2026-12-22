@@ -15,6 +15,7 @@ The daemon stays running so the SCTP connections and the UE state are kept betwe
 |---|---|
 | `register` | Initial registration (authentication, security mode, registration complete) |
 | `pdu dnn` | PDU session establishment with specified dnn, if not mentioned dnn, the dnn in the config.json will be considered as default |
+| `pdu-modify [options]` | UE-requested PDU session modification: asks the network for a QoS rule (and optionally a new QoS flow) for the traffic you describe. See "PDU session modification" below |
 | `release` (or `idle`) | gNB releases the UE context, UE goes to idle |
 | `paging` | Waits for paging from the AMF, then sends a Service Request |
 | `periodic [--tac <tac>]` | Periodic registration update from idle, on the serving gNB |
@@ -54,6 +55,7 @@ Add `-v` for debug logs.
 ```bash
 python3 testctl.py register
 python3 testctl.py pdu dnn    (dnn optional)
+python3 testctl.py pdu-modify
 python3 testctl.py release
 python3 testctl.py mobility 2
 python3 testctl.py deregister
@@ -109,6 +111,34 @@ Works for both intra-amf and inter-amf handovers, the arguement after n2-handove
 
 The Registration trigger after handover notify is also customizable as stated (the registration presence and the delay before sending registration also i.e "handover_registration_delay" in config.json)
 
+**PDU session modification**
+
+```
+register -> pdu -> pdu-modify
+register -> pdu -> pdu-modify --remote-ip 192.168.50.10 --protocol udp --remote-port 5060
+register -> pdu -> pdu-modify --5qi 1 --gbr-kbps 128 --remote-ip 192.168.50.10 --protocol udp
+```
+
+The UE sends a PDU Session Modification Request and waits for the network's PDU Session Modification Command. It then answers with a PDU Session Modification Complete. The UE must be registered, connected (not idle) and have an active PDU session.
+
+The request carries a requested QoS rule with one packet filter. With no options the filter matches all traffic on the existing default QoS flow. The options below describe the traffic and, optionally, ask for a new flow:
+
+| Option | Meaning |
+|---|---|
+| `--remote-ip` | Remote IPv4 address to match. `a.b.c.d/len` matches a whole prefix, a plain address matches that host only |
+| `--protocol` | `tcp`, `udp`, `icmp` or a protocol number |
+| `--remote-port` | Remote port to match |
+| `--direction` | `ul`, `dl` or `both` (default `both`) |
+| `--5qi` | Also request a new QoS flow with this 5QI |
+| `--gbr-kbps` | Guaranteed and maximum bit rate in kbit/s, for GBR 5QIs. Use with `--5qi` |
+| `--qfi` | QoS flow the rule refers to. Default: the existing flow, or the next free number when `--5qi` is given |
+| `--psi` | PDU session to modify. Default: the one in `scenario.pdu_session_id` |
+| `--no-segregation` | Do not ask for a separate flow for the matched traffic |
+
+The filter only tells the SMF what traffic to treat differently. The simulator does not send any user-plane traffic.
+
+The Command can arrive in an NGAP PDU Session Resource Modify Request (the gNB answers with a Modify Response and passes the NAS message to the UE) or in a plain Downlink NAS Transport. Both are handled. If the SMF rejects the request, the command fails with the 5GSM cause. The QoS flows the UE knows about are updated from the Command and shown by `status`. If nothing arrives, the command ends when `scenario.procedure_timeout` expires.
+
 ## Configuration (`config.json`)
 
 | Key | Meaning |
@@ -123,7 +153,7 @@ The Registration trigger after handover notify is also customizable as stated (t
 | `ue.apn` | DNN requested for the PDU session |
 | `scenario.paging_retries_before_response` | Pages to ignore before answering |
 | `scenario.paging_wait_timeout` | How long `paging` waits for the AMF |
-| `scenario.procedure_timeout` | Time limit for mobility and deregistration |
+| `scenario.procedure_timeout` | Time limit for mobility, deregistration and PDU session modification |
 | `scenario.registration_complete_delay` | Delay after receiving Registration Accept and before sending Registration Complete; accepts durations such as `500ms` or `2s` (default `0s`) |
 | `handover_registration_delay` | Delay after HandoverNotify before sending Registration during n2-handover - it can be in ms, or s eg: 100ms/5s/2s |
 | `scenario.pdu_session_id` | PDU session ID to use |
@@ -159,7 +189,7 @@ uesim/
     nas_handler.py     reacts to downlink NAS messages
     ngap_handler.py    reacts to downlink NGAP messages
     procedures/        one file per procedure
-      registration.py, pdu_session.py, release.py,
+      registration.py, pdu_session.py, pdu_modification.py, release.py,
       service_request.py, mobility.py, deregistration.py, handover.py
   control/           daemon and client
     server.py          socket server

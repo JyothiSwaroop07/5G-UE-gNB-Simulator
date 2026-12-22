@@ -39,6 +39,21 @@ def pdu(state, args):
     return "PDU session %d procedure completed; DNN=%s UE IP=%s" % (
         psi, apn or state.ue.dnn, ip)
 
+def pdu_modify(state, args):
+    ue = state.ue
+    if not ue.registered:
+        raise RuntimeError("Register the UE first")
+    if not ue.context_active:
+        raise RuntimeError("UE is CM-IDLE; perform Service Request or mobility procedure first")
+    if not ue.pdu_accept:
+        raise RuntimeError("Establish a PDU session first")
+    spec = {k: args.get(k) for k in ("qfi", "five_qi", "gbr_kbps", "remote_ip", "remote_port",
+                                     "protocol", "direction")}
+    spec["segregation"] = args.get("segregation", True)
+    psi = int(args["psi"]) if args.get("psi") else ue.psi
+    ue.pdu_modify(psi, **spec)
+    return "PDU session %d modified; QoS flows now %s" % (psi, ue.qfis)
+
 def release(state, args):
     if not state.ue.context_active:
         raise RuntimeError("UE has no active RAN context to release")
@@ -123,6 +138,7 @@ COMMANDS = {
     "release": release, "idle": release, "periodic": periodic, "reregister": reregister, "mobility": mobility,
     "paging": paging, "close": close, "deregister": deregister,
     "xn_handover": xn_handover, "n2_handover": n2_handover,
+    "pdu_modify": pdu_modify
 }
 ALLOWED_BEFORE_START = {"status", "start"}
 

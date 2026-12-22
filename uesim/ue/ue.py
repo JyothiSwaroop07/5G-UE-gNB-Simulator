@@ -4,7 +4,8 @@ from ..ngap import messages
 from ..utils import plmn_bytes
 from .nas_handler import NasHandler
 from .ngap_handler import NgapHandler
-from .procedures import mobility, pdu_session, registration, reregistration, release, service_request, deregistration, handover
+from .procedures import (deregistration, handover, mobility, pdu_modification, pdu_session, registration,
+                         release, reregistration, service_request)
 
 
 class Ue:
@@ -19,6 +20,9 @@ class Ue:
         self.accepted_psi = None
         self.next_psi = scen.get("pdu_session_id", 1)
         self.qfis = [1]   # QoS flows of the PDU session reported during handover
+
+        self.pti = 1      # last procedure transaction identity used (establishment uses 1)
+        self.pdu_mod_done = False
 
         #Serving network (gNBs, serving network name, GUTI)
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
@@ -85,6 +89,9 @@ class Ue:
 
     def pdu_session(self, apn=None):
         pdu_session.run(self, apn)
+
+    def pdu_modify(self, psi=None, **spec):
+        pdu_modification.run(self, psi or self.psi, spec)
 
     def release(self):
         release.run(self)

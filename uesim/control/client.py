@@ -20,6 +20,20 @@ def parse_args():
     sub = ap.add_subparsers(dest="command", required=True)
     for name, helptext in SIMPLE_COMMANDS:
         sub.add_parser(name, help=helptext)
+
+    pm = sub.add_parser("pdu-modify", help="UE-requested PDU session modification (request a QoS rule / flow)")
+    pm.add_argument("--psi", type=int, help="PDU session ID (default: the configured one)")
+    pm.add_argument("--qfi", type=int, help="QFI of the requested rule (default: the default flow, "
+                                           "or the next free QFI with --5qi)")
+    pm.add_argument("--5qi", dest="five_qi", type=int, help="also request a QoS flow with this 5QI")
+    pm.add_argument("--gbr-kbps", type=int, help="GFBR and MFBR in kbit/s, both directions (GBR 5QIs)")
+    pm.add_argument("--remote-ip", help="packet filter: remote IPv4 address, optionally /prefix")
+    pm.add_argument("--remote-port", type=int, help="packet filter: remote port")
+    pm.add_argument("--protocol", help="packet filter: tcp, udp, icmp or a protocol number")
+    pm.add_argument("--direction", choices=["ul", "dl", "both"], default="both", help="packet filter direction")
+    pm.add_argument("--no-segregation", dest="segregation", action="store_false",
+                    help="do not set the segregation bit on the requested rule")
+
     d = sub.add_parser("deregister", help="UE-initiated deregistration")
     d.add_argument("--switch-off", action="store_true", help="switch-off type (no Accept expected)")
     for name, helptext in [("periodic", "Periodic registration update on the serving gNB (UE must be idle)"),
@@ -68,6 +82,13 @@ def main():
         args = {"gnb": a.gnb, "tac": a.tac}
     elif a.command in ("xn_handover", "n2_handover"):
         args = {"gnb": a.gnb, "tac": a.tac, "register": a.register}
+    elif a.command == "pdu_modify":
+        proto = a.protocol
+        if proto is not None:
+            proto = int(proto) if proto.isdigit() else {"icmp": 1, "tcp": 6, "udp": 17}[proto.lower()]
+        args = {"psi": a.psi, "qfi": a.qfi, "five_qi": a.five_qi, "gbr_kbps": a.gbr_kbps,
+                "remote_ip": a.remote_ip, "remote_port": a.remote_port, "protocol": proto,
+                "direction": a.direction, "segregation": a.segregation}
     elif a.command == "deregister":
         args = {"switch_off": a.switch_off}
     elif a.command in ("periodic", "reregister"):

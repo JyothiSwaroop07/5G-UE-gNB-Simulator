@@ -8,7 +8,7 @@ log = logging.getLogger("sim")
 PROC = {
     "NGSetup": 21, "InitialUEMessage": 15, "UplinkNASTransport": 46,
     "DownlinkNASTransport": 4, "InitialContextSetup": 14,
-    "PDUSessionResourceSetup": 29, "UEContextRelease": 41,
+    "PDUSessionResourceSetup": 29,  "PDUSessionResourceModify": 26, "UEContextRelease": 41,
     "UEContextReleaseRequest": 42, "Paging": 24, 
     "HandoverPreparation": 12, "HandoverResourceAllocation": 13,
     "HandoverNotification": 11, "PathSwitchRequest": 25,
@@ -23,6 +23,8 @@ IE = {
     "PDUSessionResourceSetupListSURes": 75,
     "PDUSessionResourceSetupListCxtReq": 71,
     "PDUSessionResourceSetupListCxtRes": 72,
+    "PDUSessionResourceModifyListModReq": 64,
+    "PDUSessionResourceModifyListModRes": 65,
     "HandoverType": 29, "TargetID": 105, "PDUSessionResourceListHORqd": 61,
     "SourceToTarget-TransparentContainer": 101,
     "TargetToSource-TransparentContainer": 106,
@@ -32,6 +34,7 @@ IE = {
     "PDUSessionResourceSwitchedList": 77,
 }
 QOS_SETUP_REQ_LIST_IE = 136  # QosFlowSetupRequestList (inside request transfer)
+QOS_ADD_MOD_REQ_LIST_IE = 135  # QosFlowAddOrModifyRequestList (inside modify request transfer)
 
 
 def resolve_constants():

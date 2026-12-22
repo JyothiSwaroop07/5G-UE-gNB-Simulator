@@ -1,7 +1,7 @@
 """gNB-side reaction to downlink NGAP messages concerning the UE."""
 import logging
 
-from ..ngap import IE, messages
+from ..ngap import IE, messages, transfers
 
 log = logging.getLogger("sim")
 
@@ -47,6 +47,22 @@ class NgapHandler:
         for it in items:
             if it.get("pDUSessionNAS-PDU"):
                 ue.nas.handle(bytes(it["pDUSessionNAS-PDU"]))
+
+    def pdu_session_resource_modify(self, m):
+        ue = self.ue
+        items = m.ies.get(IE["PDUSessionResourceModifyListModReq"], [])
+        res = []
+        for it in items:
+            tr = it.get("pDUSessionResourceModifyRequestTransfer")
+            qfis = transfers.decode_modify_qfis(tr) if tr is not None else []
+            res.append({"pDUSessionID": it["pDUSessionID"],
+                        "pDUSessionResourceModifyResponseTransfer": transfers.modify_response_transfer(qfis)})
+        ue.gnb.send(messages.pdu_session_resource_modify_response(ue.amf_id, ue.ran_id, res),
+                    "PDUSessionResourceModifyResponse")
+        log.info("gNB%d: PDU Session Resource Modify Response sent", ue.gnb.id)
+        for it in items:
+            if it.get("nAS-PDU"):
+                ue.nas.handle(bytes(it["nAS-PDU"]))
 
     def release_complete(self):
         ue = self.ue

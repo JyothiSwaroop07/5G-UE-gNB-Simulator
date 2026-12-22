@@ -74,3 +74,42 @@ def pdu_address(sm):
     except Exception:
         pass
     return ip
+
+
+def qos_flow_descriptions(sm):
+    """PDU Session Modification Command -> [(QFI, operation, 5QI or None)] from the
+    authorized QoS flow descriptions. Operation: 1 create, 2 delete, 3 modify."""
+    out = []
+    try:
+        p = 4
+        while p < len(sm):
+            iei = sm[p]
+            if iei >= 0x80:                       # half-octet IEs
+                p += 1
+            elif iei in (0x59, 0x56):             # 5GSM cause, RQ timer
+                p += 2
+            elif 0x70 <= iei <= 0x7F:             # TLV-E (QoS rules, flow descriptions, EPS bearers, PCO)
+                ln = int.from_bytes(sm[p + 1:p + 3], "big")
+                if iei == 0x79:
+                    out.extend(_flow_descriptions(bytes(sm[p + 3:p + 3 + ln])))
+                p += 3 + ln
+            else:                                 # TLV (e.g. session AMBR)
+                p += 2 + sm[p + 1]
+    except Exception:
+        pass
+    return out
+
+
+def _flow_descriptions(b):
+    out, p = [], 0
+    while p + 3 <= len(b):
+        qfi, op, n, e = b[p] & 0x3F, b[p + 1] >> 5, b[p + 2] & 0x3F, b[p + 2] & 0x40
+        five_qi = None
+        p += 3
+        if e:
+            for _ in range(n):
+                if b[p] == 0x01:
+                    five_qi = b[p + 2]
+                p += 2 + b[p + 1]
+        out.append((qfi, op, five_qi))
+    return out

@@ -149,8 +149,28 @@ class NasHandler:
             self.ue.next_psi = psi + 1
         elif mt == c.PDU_SESSION_REJECT:
             raise RuntimeError("PDU Session Establishment Reject (5GSM cause 0x%02x)" % sm[4])
+        elif mt == c.PDU_SESSION_MODIFICATION_COMMAND:
+            self.on_pdu_modification_command(sm)
+        elif mt == c.PDU_SESSION_MODIFICATION_REJECT:
+            raise RuntimeError("PDU Session Modification Reject: 5GSM cause %s" % causes.sm(sm[4]))
         else:
             log.info("UE: 5GSM type 0x%02x ignored", mt)
+
+    def on_pdu_modification_command(self, sm):
+        ue = self.ue
+        psi, pti = sm[1], sm[2]
+        flows = parser.qos_flow_descriptions(sm)
+        for qfi, op, five_qi in flows:
+            if op == 1 and qfi not in ue.qfis:
+                ue.qfis.append(qfi)
+            elif op == 2 and qfi in ue.qfis:
+                ue.qfis.remove(qfi)
+        log.info("UE: PDU Session %d Modification Command (PTI %d), QoS flows: %s -> Complete", psi, pti,
+                 ", ".join("QFI %d %s%s" % (q, {1: "added", 2: "deleted", 3: "modified"}.get(o, "op%d" % o),
+                                            " 5QI %d" % f if f is not None else "") for q, o, f in flows)
+                 or "no flow descriptions")
+        ue.ul_protected(encoder.pdu_session_modification_complete(psi, pti), c.SHT_INTEGRITY_CIPHERED)
+        ue.pdu_mod_done = True
 
     def on_configuration_update_command(self, m):
         log.info("UE: 5GMM Configuration Update Command received -> sending Complete")

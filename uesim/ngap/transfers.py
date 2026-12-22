@@ -4,7 +4,7 @@ import os
 import struct
 
 from .codec import ASN_LOCK, ngap_type
-from .constants import QOS_SETUP_REQ_LIST_IE
+from .constants import QOS_ADD_MOD_REQ_LIST_IE, QOS_SETUP_REQ_LIST_IE
 
 log = logging.getLogger("sim")
 
@@ -100,3 +100,29 @@ def source_to_target_container(plmn, source_cell, target_cell):
 def target_to_source_container():
     return _encode("TargetNGRANNode-ToSourceNGRANNode-TransparentContainer",
                    {"rRCContainer": _rrc_handover_command()})
+
+def decode_modify_qfis(transfer):
+    """QFIs the AMF/SMF asks the gNB to add or modify (PDU Session Resource Modify Request).
+
+    `transfer` is raw APER, or already decoded as ("TypeName", value) when the NGAP decoder opened it.
+    """
+    try:
+        if isinstance(transfer, tuple):
+            v = transfer[1]
+        else:
+            obj = ngap_type("PDUSessionResourceModifyRequestTransfer")
+            with ASN_LOCK:
+                obj.from_aper(transfer)
+                v = obj.get_val()
+        for i in v["protocolIEs"]:
+            if i["id"] == QOS_ADD_MOD_REQ_LIST_IE:
+                return [x["qosFlowIdentifier"] for x in i["value"][1]]
+    except Exception as e:
+        log.warning("could not decode modify request transfer (reporting no QoS flows): %s", e)
+    return []
+
+
+def modify_response_transfer(qfis):
+    """Accept the added or modified QoS flows; no user-plane tunnel change."""
+    value = {"qosFlowAddOrModifyResponseList": [{"qosFlowIdentifier": q} for q in qfis]} if qfis else {}
+    return _encode("PDUSessionResourceModifyResponseTransfer", value)

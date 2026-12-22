@@ -55,6 +55,10 @@ class NasHandler:
         res_star, kseaf = crypto.authenticate(ue.k, ue.opc, rand, autn, ue.snn)
         ue.security.kamf = crypto.derive_kamf(kseaf, ue.imsi.encode(), abba)
         log.info("UE: Authentication Request OK (MAC-A verified), sending Response")
+        delay = parse_dur(ue.scen.get("authentication_response_delay", "0s"), default=0.0)
+        if delay > 0:
+            log.info("UE: delaying Authentication Response by %.3fs", delay)
+            time.sleep(delay)
         ue.ul_nas(encoder.authentication_response(res_star))
 
     def on_security_mode_command(self, m):

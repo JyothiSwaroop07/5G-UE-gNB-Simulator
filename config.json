@@ -27,11 +27,39 @@
     },
     {
       "gnb_id": 2,
+      "amf": { "ip": "192.168.138.53" },
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000001"
+            ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 3,
+      "amf": { "ip": "192.168.138.53" },
+      "gnb_id_bits": 32,
+      "tacs": [
+        "000002"
+      ],
+      "snssais": [
+        {
+          "sst": 1,
+          "sd": "000001"
+        }
+      ]
+    },
+    {
+      "gnb_id": 4,
       "amf": { "ip": "192.168.138.55" },
       "gnb_id_bits": 32,
       "tacs": [
         "000008"
-            ],
+      ],
       "snssais": [
         {
           "sst": 1,
@@ -48,9 +76,10 @@
     "imeisv": "4053500000000301"
   },
   "scenario": {
-    "paging_retries_before_response": 4,
+    "paging_retries_before_response": 0,
     "paging_wait_timeout": "600s",
     "procedure_timeout": "60s",
+    "authentication_response_delay": "0ms",
     "registration_complete_delay": "0ms",
     "handover_registration_delay": "100ms",
     "pdu_session_id": 1,

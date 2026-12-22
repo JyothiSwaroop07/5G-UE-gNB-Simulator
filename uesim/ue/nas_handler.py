@@ -71,6 +71,10 @@ class NasHandler:
         initial[3] = ((self.ue.security.ksi & 0x0F) << 4) | (initial[3] & 0x0F)
         plain = encoder.security_mode_complete(bytes(initial), parser.imeisv_requested(m))
         log.info("UE: Security Mode Command (NEA0/NIA1) -> Complete")
+        delay = parse_dur(self.ue.scen.get("security_mode_complete_delay", "0s"), default=0.0)
+        if delay > 0:
+            log.info("UE: delaying Security Mode Complete by %.3fs", delay)
+            time.sleep(delay)
         self.ue.ul_protected(plain, c.SHT_NEW_CONTEXT)
 
     # ---- mobility management ---------------------------------------------

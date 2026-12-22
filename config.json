@@ -80,6 +80,7 @@
     "paging_wait_timeout": "600s",
     "procedure_timeout": "60s",
     "authentication_response_delay": "0ms",
+    "security_mode_complete_delay": "0ms",
     "registration_complete_delay": "0ms",
     "handover_registration_delay": "100ms",
     "pdu_session_id": 1,

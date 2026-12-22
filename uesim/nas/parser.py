@@ -52,6 +52,28 @@ def registration_accept_guti(m):
     return guti[1:4], guti[4], (set_id, ptr, guti[7:11])
 
 
+def dl_nas_transport(m):
+    """DL NAS Transport -> (payload_type, payload, pdu_session_id, 5gmm_cause).
+
+    The last two are None when the AMF did not include them.
+    """
+    ptype = m[3] & 0x0F
+    ln = int.from_bytes(m[4:6], "big")
+    payload = bytes(m[6:6 + ln])
+    psi = cause = None
+    p = 6 + ln
+    while p < len(m):
+        iei = m[p]
+        if iei == 0x12:                 # PDU session ID
+            psi = m[p + 1]; p += 2
+        elif iei == 0x58:               # 5GMM cause
+            cause = m[p + 1]; p += 2
+        elif iei in (0x24, 0x37):       # additional information, back-off timer
+            p += 2 + m[p + 1]
+        else:
+            break
+    return ptype, payload, psi, cause
+
 def pdu_address(sm):
     """PDU Session Establishment Accept -> UE IPv4 string, or None."""
     ip = None

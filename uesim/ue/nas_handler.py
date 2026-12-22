@@ -130,9 +130,13 @@ class NasHandler:
 
     # ---- session management ----------------------------------------------
     def on_dl_nas_transport(self, m):
-        if m[3] == 0x01:   # N1 SM information
-            ln = int.from_bytes(m[4:6], "big")
-            self.on_5gsm(bytes(m[6:6 + ln]))
+        ptype, payload, psi, cause = parser.dl_nas_transport(m)
+        if cause is not None:
+            # the AMF did not forward our UL NAS Transport; no point waiting for a reply
+            what = "UL NAS Transport" if psi is None else "UL NAS Transport (PDU session %d)" % psi
+            raise RuntimeError("%s rejected by AMF: 5GMM cause %s" % (what, causes.mm(cause)))
+        if ptype == 0x01:   # N1 SM information
+            self.on_5gsm(payload)
 
     def on_5gsm(self, sm):
         mt = sm[3]
@@ -148,7 +152,7 @@ class NasHandler:
             log.info("UE: PDU Session %d established, UE IP = %s", sm[1], self.ue.pdu_ip)
             self.ue.next_psi = psi + 1
         elif mt == c.PDU_SESSION_REJECT:
-            raise RuntimeError("PDU Session Establishment Reject (5GSM cause 0x%02x)" % sm[4])
+            raise RuntimeError("PDU Session Establishment Reject 5GSM cause %s" % causes.sm(sm[4]))
         elif mt == c.PDU_SESSION_MODIFICATION_COMMAND:
             self.on_pdu_modification_command(sm)
         elif mt == c.PDU_SESSION_MODIFICATION_REJECT:

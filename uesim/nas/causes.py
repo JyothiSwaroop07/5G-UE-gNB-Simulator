@@ -37,8 +37,7 @@ SM = {
     67: "Insufficient resources for specific slice and DNN",
     68: "Not supported SSC mode",
     69: "Insufficient resources for specific slice",
-    70: "Missing or unknown DNN in a slice",
-    91: "DNN not supported or not subscribed in the slice",
+    70: "Missing or unknown DNN in a slice"
 }
 
 

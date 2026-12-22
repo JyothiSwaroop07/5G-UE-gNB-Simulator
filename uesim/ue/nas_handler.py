@@ -4,7 +4,7 @@ import time
 
 from .. import crypto
 from ..nas import constants as c
-from ..nas import encoder, identity, parser
+from ..nas import encoder, identity, parser, causes
 from ..utils import parse_dur
 
 log = logging.getLogger("sim")

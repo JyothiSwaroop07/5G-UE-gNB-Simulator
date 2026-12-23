@@ -1,0 +1,20 @@
+{
+  "name": "mixed_split",
+  "ues": {"first": 1, "count": 20000},
+  "rate": 20,
+  "gnbs": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "timeout": "30s",
+  "flow": [
+    {"do": "register"},
+    {"do": "pdu", "wait": "2s"},
+    {"do": "release", "wait": "2s"},
+    {"split": [
+      {"pct": 50, "flow": [
+        {"do": "mobility", "gnb": "next"}
+      ]},
+      {"pct": 50, "flow": [
+        {"do": "periodic"}
+      ]}
+    ]}
+  ]
+}

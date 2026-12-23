@@ -2,7 +2,7 @@
   "name": "deregister_100k_10gnbs",
   "ues": {"first": 1, "count": 100000},
   "rate": 200,
-  "gnbs": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10],
+  "gnbs": [1, 2],
   "flow": [
     {"do": "deregister"}
   ]

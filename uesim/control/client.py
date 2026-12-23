@@ -47,6 +47,9 @@ def parse_args():
     m.add_argument("--tac", help="optional target TAC in 6-hex-digit form")
     pdu = sub.add_parser("pdu", help="PDU session establishment")
     pdu.add_argument("apn", nargs="?", default=None, help="optional APN, uses config.json default if not specified")
+
+    # add argument for the PDU session ID (PSI) to specify which PDU session to modify, if not specified, the next available PSID will be used
+    pdu.add_argument("--psi", type=int, help="PDU session ID (default: the next free one)")
     for name, helptext in [("xn-handover", "Xn handover (Path Switch) of the connected UE to a target gNB"),
                            ("n2-handover", "N2 handover (through the AMF) of the connected UE to a target gNB")]:
         h = sub.add_parser(name, help=helptext)
@@ -96,7 +99,7 @@ def main():
     elif a.command in ("periodic", "reregister"):
         args = {"tac": a.tac}
     elif a.command == "pdu":
-        args = {"apn": a.apn}
+        args = {"apn": a.apn, "psi": a.psi}
     try:
         resp = request(a.socket, {"command": a.command, "args": args})
         if resp["ok"]:

@@ -32,8 +32,10 @@ def pdu(state, args):
     if not state.ue.context_active:
         raise RuntimeError("UE is CM-IDLE; perform Service Request or mobility procedure first")
 
-    apn = args.get("apn")
-    state.ue.pdu_session(apn)
+    # establish a PDU session with the given DNN (or APN) and optional PSID
+    apn = args.get("apn") or args.get("dnn")        # "dnn" is what load scenarios send
+    psi = int(args["psi"]) if args.get("psi") else None
+    state.ue.pdu_session(psid=psi, apn=apn)
     psi = state.ue.accepted_psi
     ip = state.ue.pdu_sessions.get(psi)
     return "PDU session %d procedure completed; DNN=%s UE IP=%s" % (

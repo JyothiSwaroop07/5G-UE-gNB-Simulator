@@ -87,8 +87,9 @@ class Ue:
     def register(self):
         registration.run(self)
 
-    def pdu_session(self, apn=None):
-        pdu_session.run(self, apn)
+    # pdu session establishment with given DNN and optional PSID (otherwise the next available PSID is used)
+    def pdu_session(self, psid=None, apn=None):
+        pdu_session.run(self, psid, apn)
 
     def pdu_modify(self, psi=None, **spec):
         pdu_modification.run(self, psi or self.psi, spec)

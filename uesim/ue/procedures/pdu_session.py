@@ -9,20 +9,17 @@ log = logging.getLogger("sim")
 
 
 def run(ue, psi=None, dnn=None):
-    """Establish a PDU session. `psi` and `dnn` default to the configured ones."""
-    psi, dnn = psi or ue.next_psi, dnn or ue.dnn
-    s0 = ue.gnb.cfg["snssais"][0]
-    """
-    Establish a PDU session for the UE.
+    """Establish a PDU session for the UE.
 
-    Builds and sends a PDU Session Establishment Request, then waits for the
-    network procedure responses that carry the remaining NAS and NGAP setup.
+    The optional PSI and DNN default to the UE's next available session ID and
+    configured DNN.  The function sends the establishment request, processes
+    related NGAP messages, and waits for the NAS PDU Session Accept response.
 
     Args:
         ue: UE state object providing configuration, cryptographic helpers,
             NGAP handlers, and PDU-session state.
-        psi: PDU Session Identity to use. If omitted, the next available PSI
-            tracked by the UE is selected.
+        psi: PDU Session Identity to use. If omitted, the UE's next available
+            PSI is selected.
         dnn: Data Network Name to request. If omitted, the UE's configured DNN
             is used.
 
@@ -53,13 +50,12 @@ def run(ue, psi=None, dnn=None):
     ue.ul_protected(plain, c.SHT_INTEGRITY_CIPHERED)
     log.info("UE: PDU Session %d Establishment Request sent (DNN %s)", psi, dnn)
 
-    # Wait until the network's NAS response confirms PDU session acceptance.
-    # The loop may receive and process several related NGAP procedures first.
+    # Wait on this UE's inbox for the network procedures associated with the
+    # establishment.  PDU Session Resource Setup is routed to ue.inbox, not
+    # the gNB-wide inbox, so ue.wait() is the correct wait operation here.
     while not ue.pdu_accept:
         m = ue.wait({PROC["PDUSessionResourceSetup"], PROC["DownlinkNASTransport"],
                      PROC["InitialContextSetup"]})
-        m = ue.gnb.wait({PROC["PDUSessionResourceSetup"], PROC["DownlinkNASTransport"],
-                         PROC["InitialContextSetup"]})
 
         # Initial Context Setup may provide security or UE context parameters
         # required before the NAS and PDU-session messages can be handled.
@@ -67,12 +63,13 @@ def run(ue, psi=None, dnn=None):
             ue.ngap.initial_context_setup(m)
 
         # PDU Session Resource Setup contains the network-side resources for
-        # the requested PDU session.
+        # the requested PDU session.  Process it by sending the NGAP success
+        # response and handling any embedded PDU-session NAS PDU.
         if m.code == PROC["PDUSessionResourceSetup"]:
             ue.ngap.pdu_session_resource_setup(m)
 
-        # Finally deliver each received NGAP message to the NAS layer so that
-        # it can update UE state and set ue.pdu_accept when appropriate.
+        # Deliver any top-level NAS-PDU in the received NGAP message.  This is
+        # how the UE observes PDU Session Accept and sets ue.pdu_accept.
         ue.ngap.deliver_nas(m)
 
     # Record the successfully established PSI in the UE state.

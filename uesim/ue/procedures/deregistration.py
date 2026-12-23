@@ -38,7 +38,7 @@ def run(ue, switch_off=False):
 def _wait_for_release(ue):
     deadline = time.time() + parse_dur(ue.scen.get("procedure_timeout", "60s"))
     while True:
-        m = ue.gnb.wait({PROC["DownlinkNASTransport"], PROC["InitialContextSetup"],
+        m = ue.wait({PROC["DownlinkNASTransport"], PROC["InitialContextSetup"],
                          PROC["UEContextRelease"]},
                         max(1.0, deadline - time.time()))
         ue.ngap.update_amf_id(m)

@@ -1,0 +1,9 @@
+{
+  "name": "register_100k",
+  "ues": {"first": 1, "count": 100000},
+  "rate": 200,
+  "gnbs": [1, 2, 3, 4, 5],
+  "flow": [
+    {"do": "register"}
+  ]
+}

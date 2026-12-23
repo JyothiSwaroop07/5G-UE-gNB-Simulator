@@ -1,0 +1,9 @@
+{
+  "name": "300 reg",
+  "ues": {"first": 6300, "count": 300},
+  "rate": 5,
+  "gnbs": [1, 2],
+  "flow": [
+    {"do": "register"}
+  ]
+}

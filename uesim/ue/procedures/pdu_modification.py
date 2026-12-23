@@ -28,7 +28,7 @@ def run(ue, psi, spec):
              ", 5QI %d" % spec["five_qi"] if spec.get("five_qi") is not None else "")
     while not ue.pdu_mod_done:
         # the Command arrives in a PDU Session Resource Modify Request, or in a plain DL NAS Transport
-        m = ue.gnb.wait({PROC["PDUSessionResourceModify"], PROC["DownlinkNASTransport"]})
+        m = ue.wait({PROC["PDUSessionResourceModify"], PROC["DownlinkNASTransport"]})
         if m.code == PROC["PDUSessionResourceModify"]:
             ue.ngap.pdu_session_resource_modify(m)
         ue.ngap.deliver_nas(m)

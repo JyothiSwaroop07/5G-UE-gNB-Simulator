@@ -1,4 +1,5 @@
 """One gNB: its SCTP association, receive queue, NG Setup and radio-side data."""
+import collections
 import logging
 import queue
 import socket
@@ -13,6 +14,39 @@ from ..ngap.codec import dec_header
 log = logging.getLogger("sim")
 
 
+# procedures the AMF sends about one UE; if their IDs match nobody, a lone UE still gets them
+UE_PROCS = {PROC[n] for n in ("DownlinkNASTransport", "InitialContextSetup", "PDUSessionResourceSetup",
+                              "PDUSessionResourceModify", "UEContextRelease", "HandoverPreparation",
+                              "PathSwitchRequest")}
+
+
+def paging_key(m):
+    """5G-S-TMSI (set id, pointer, tmsi) of a Paging message, or None."""
+    try:
+        t = m.ies[IE["UEPagingIdentity"]][1]
+        return (t["aMFSetID"][0], t["aMFPointer"][0], bytes(t["fiveG-TMSI"]))
+    except Exception:
+        return None
+
+
+def wait_on(inbox, codes, timeout, who):
+    """Return the next message of `inbox` whose procedure code is in `codes`; others are dropped."""
+    end = time.time() + timeout
+    while True:
+        rem = end - time.time()
+        if rem <= 0:
+            raise TimeoutError("%s: timeout waiting for procedure(s) %s" % (who, codes))
+        try:
+            m = inbox.get(timeout=rem)
+        except queue.Empty:
+            raise TimeoutError("%s: timeout waiting for procedure(s) %s" % (who, codes))
+        if m is None:
+            raise ConnectionError("%s: SCTP association closed" % who)
+        if m.code in codes:
+            return m
+        log.info("%s: ignoring %s", who, m.name)
+
+
 class Gnb:
     def __init__(self, cfg, plmn, amf):
         self.cfg, self.plmn_s, self.amf = cfg, plmn, amf
@@ -23,9 +57,20 @@ class Gnb:
         self.plmn = plmn_bytes(plmn["mcc"], plmn["mnc"])
         self._reader_stop = threading.Event()
         self._reader_thread = None
-        self.inbox = queue.Queue()
+        self.inbox = queue.Queue()      # messages that belong to no UE (NG Setup, Handover Request, ...)
         self.timeout = parse_dur(amf.get("timeout", "30s"))
         self.sock = None
+
+        # many UEs share this gNB: downlink messages are routed to the owning UE's inbox
+        self.by_ran = {}                # RAN-UE-NGAP-ID -> Ue
+        self.by_amf = {}                # AMF-UE-NGAP-ID -> Ue (messages that carry only this one)
+        self.by_tmsi = {}               # 5G-S-TMSI -> Ue (paging)
+        self._ran_next = 0
+        self._lock = threading.Lock()
+        self._send_lock = threading.Lock()
+        self.sent = collections.Counter()   # NGAP messages sent / received, by name
+        self.received = collections.Counter()
+        self.dropped = 0
 
     @property
     def amf_addr(self):
@@ -50,7 +95,7 @@ class Gnb:
             except OSError:
                 data = b""
             if not data:
-                self.inbox.put(None)
+                self._closed()
                 return
             try:
                 m = dec(data)
@@ -62,33 +107,92 @@ class Gnb:
                     continue
                 log.warning("gNB%d: continuing with the header of the undecodable message", self.id)
             log.debug("gNB%d <- %s", self.id, m.name)
-            if m.code == PROC["Paging"]:
-                log.info("gNB%d: Paging received", self.id)
-            self.inbox.put(m)
+            self.dispatch(m)
+
+    def _closed(self):
+        self.inbox.put(None)
+        for ue in list(self.by_ran.values()):
+            ue.inbox.put(None)
+
+    # ---- routing of downlink messages to UEs ------------------------------
+    def dispatch(self, m):
+        """Hand a decoded message to the UE it belongs to, else to the gNB's own inbox."""
+        self.received[m.name] += 1
+        if m.code == PROC["Paging"]:
+            ue = self.by_tmsi.get(paging_key(m))
+            if ue is None:
+                log.debug("gNB%d: Paging for a UE not served here ignored", self.id)
+                return
+            log.info("gNB%d: Paging received", self.id)
+            if ue.on_page:          # a load run is waiting for this UE to be paged
+                ue.on_page(ue, m)
+                return
+        else:
+            ue = self._owner(m)
+            if ue is None:
+                if self.inbox.qsize() > 5000:      # nobody drains it: keep it bounded
+                    self.dropped += 1
+                    return
+                self.inbox.put(m)
+                return
+        ue.inbox.put(m)
+
+    def _owner(self, m):
+        ran = m.ies.get(IE["RAN-UE-NGAP-ID"])
+        amf = m.ies.get(IE["AMF-UE-NGAP-ID"])
+        ids = m.ies.get(IE["UE-NGAP-IDs"])      # UE Context Release Command
+        if ids:
+            if ids[0] == "uE-NGAP-ID-pair":
+                ran, amf = ids[1]["rAN-UE-NGAP-ID"], ids[1]["aMF-UE-NGAP-ID"]
+            else:
+                amf = ids[1]
+        ue = self.by_ran.get(ran) if ran is not None else None
+        if ue is None and amf is not None:
+            ue = self.by_amf.get(amf)
+        if ue is None and m.code in UE_PROCS and len(self.by_ran) == 1:
+            ue = next(iter(self.by_ran.values()))
+        return ue
+
+    def alloc_ran_id(self):
+        with self._lock:
+            self._ran_next += 1
+            return self._ran_next
+
+    def bind(self, ue):
+        """Route messages for the UE's current RAN-UE-NGAP-ID (and its AMF ID / 5G-S-TMSI) to it."""
+        with self._lock:
+            self.by_ran[ue.ran_id] = ue
+            if ue.amf_id is not None:
+                self.by_amf[ue.amf_id] = ue
+            if ue.s_tmsi is not None:
+                self.by_tmsi[ue.s_tmsi] = ue
+
+    def unbind(self, ue):
+        with self._lock:
+            for table, key in ((self.by_ran, ue.ran_id), (self.by_amf, ue.amf_id), (self.by_tmsi, ue.s_tmsi)):
+                if key is not None and table.get(key) is ue:
+                    del table[key]
+
+    def reindex(self, table, ue, old, new):
+        with self._lock:
+            if old is not None and table.get(old) is ue:
+                del table[old]
+            if new is not None:
+                table[new] = ue
 
     def send(self, data, what=""):
         log.debug("gNB%d -> %s", self.id, what)
-        self.sock.send(data)
+        with self._send_lock:
+            self.sent[what] += 1
+            self.sock.send(data)
 
     def wait(self, codes, timeout=None):
-        """Return the next message whose procedure code is in `codes`; others are dropped."""
-        end = time.time() + (timeout or self.timeout)
-        while True:
-            rem = end - time.time()
-            if rem <= 0:
-                raise TimeoutError("gNB%d: timeout waiting for procedure(s) %s" % (self.id, codes))
-            try:
-                m = self.inbox.get(timeout=rem)
-            except queue.Empty:
-                raise TimeoutError("gNB%d: timeout waiting for procedure(s) %s" % (self.id, codes))
-            if m is None:
-                raise ConnectionError("gNB%d: SCTP association closed" % self.id)
-            if m.code in codes:
-                return m
-            log.info("gNB%d: ignoring %s", self.id, m.name)
+        """Next message of the gNB's own inbox (not tied to a UE) with a procedure code in `codes`."""
+        return wait_on(self.inbox, codes, timeout or self.timeout, "gNB%d" % self.id)
 
     def close(self):
         self._reader_stop.set()
+        self._closed()
         if self.sock:
             self.sock.close()
             self.sock = None
@@ -106,18 +210,21 @@ class Gnb:
 
     # ---- helpers used by UE ---------------------------------------------
     def select_tac(self, tac=None):
+        """Validate a TAC (None = the first one), make it the gNB's active TAC and return it."""
         if tac is None:
-            self.active_tac = self.tacs[0]
-            return
-        raw = bytes.fromhex(tac) if isinstance(tac, str) else tac
-        if raw not in self.tacs:
-            raise ValueError("TAC %s is not configured on gNB%d" % (raw.hex(), self.id))
+            raw = self.tacs[0]
+        else:
+            raw = bytes.fromhex(tac) if isinstance(tac, str) else tac
+            if raw not in self.tacs:
+                raise ValueError("TAC %s is not configured on gNB%d" % (raw.hex(), self.id))
         self.active_tac = raw
+        return raw
 
-    def uli(self):
+    def uli(self, tac=None):
+        """User location: the given TAC (a UE's own), else the gNB's active one."""
         return ("userLocationInformationNR", {
             "nR-CGI": {"pLMNIdentity": self.plmn, "nRCellIdentity": (self.cell_id, 36)},
-            "tAI": {"pLMNIdentity": self.plmn, "tAC": self.active_tac}})
+            "tAI": {"pLMNIdentity": self.plmn, "tAC": tac or self.active_tac}})
 
     def n3_ip(self, override):
         return socket.inet_aton(override or self.sock.local_ip())
@@ -131,7 +238,7 @@ class Gnb:
                         "pDUSessionResourceSetupResponseTransfer":
                             transfers.response_transfer(qfis, self.n3_ip(n3_override))})
         return out
-    
+
     def handover_admitted_items(self, items, n3_override):
         """Answer the PDU sessions of a Handover Request with this gNB's new N3 tunnel."""
         out = []

@@ -36,19 +36,21 @@ def _cause(m):
 
 
 def _poll(pairs, timeout):
-    """Wait for the first message on any of several gNBs. pairs: [(gnb, {codes})]."""
+    """Wait for the first message on any of several sources. pairs: [(gnb or ue, {codes})]."""
     end = time.time() + timeout
     while time.time() < end:
-        for gnb, codes in pairs:
+        for src, codes in pairs:
             try:
-                return gnb, gnb.wait(codes, 0.2)
+                return src, src.wait(codes, 0.2)
             except TimeoutError:
                 pass
     raise TimeoutError("timeout waiting for the AMF during handover")
 
+
 def _wants_registration(source, target, register):
     """None = decide: the UE registers after a handover that changes AMF."""
     return register if register is not None else source.amf_addr != target.amf_addr
+
 
 STATE_MISMATCH = 101   # 5GMM cause: message not compatible with the protocol state
 REGISTRATION_ATTEMPTS = 3
@@ -69,8 +71,8 @@ def _mm_status(m):
 def _await_registration_accept(ue, deadline):
     """True once registered; False if the AMF said 'wrong state' and the request must be resent."""
     while not ue.registered:
-        m = ue.gnb.wait({PROC["DownlinkNASTransport"], PROC["UEContextRelease"]},
-                        max(1.0, deadline - time.time()))
+        m = ue.wait({PROC["DownlinkNASTransport"], PROC["UEContextRelease"]},
+                    max(1.0, deadline - time.time()))
         ue.ngap.update_amf_id(m)
         if m.code == PROC["UEContextRelease"]:
             ue.ngap.update_amf_id_from_release(m)
@@ -80,6 +82,7 @@ def _await_registration_accept(ue, deadline):
             return False
         ue.ngap.deliver_nas(m)
     return True
+
 
 def _registration_update(ue):
     """Mobility Registration Update from CM-CONNECTED, on the target gNB's NG connection.
@@ -105,6 +108,7 @@ def _registration_update(ue):
     raise RuntimeError("AMF answered 5GMM status 101 (message not compatible with the protocol "
                        "state) to every Mobility Registration Update")
 
+
 def xn(ue, target, tac=None, register=None):
     """Xn handover: the UE is already on the target; the target asks the AMF to switch the path.
 
@@ -118,17 +122,17 @@ def xn(ue, target, tac=None, register=None):
     source_amf_id, source_ran_id = ue.amf_id, ue.ran_id
     log.info("Xn: UE moves gNB%d -> gNB%d (Xn signalling simulated)", source.id, target.id)
 
-    ue.gnb, ue.ran_id = target, source_ran_id + 1       # RAN-UE-NGAP-ID is chosen by the target
+    ue.attach(target)       # the target gNB chooses the RAN-UE-NGAP-ID
     try:
         items = [{"pDUSessionID": ue.psi, "pathSwitchRequestTransfer": transfers.path_switch_transfer(
             ue.qfis, target.n3_ip(ue.scen.get("n3_ip")))}]
         target.send(messages.path_switch_request(ue.ran_id, source_amf_id, target.uli(), SEC_CAPS, items),
                     "PathSwitchRequest")
-        m = target.wait({PROC["PathSwitchRequest"]}, _timeout(ue))
+        m = ue.wait({PROC["PathSwitchRequest"]}, _timeout(ue))
         if m.kind != "successfulOutcome":
             raise RuntimeError("Path Switch Request failed: %s" % (_cause(m),))
     except Exception:
-        ue.gnb, ue.ran_id = source, source_ran_id       # still on the source
+        ue.attach(source, source_ran_id)        # still on the source
         raise
     ue.amf_id = m.ies.get(IE["AMF-UE-NGAP-ID"], source_amf_id)
     log.info("gNB%d: Path Switch Request Acknowledge received (AMF-UE-NGAP-ID %s)", target.id, ue.amf_id)
@@ -154,7 +158,7 @@ def n2(ue, target, tac=None, register=None):
     tmo = _timeout(ue)
     target.select_tac(tac)
     source_amf_id, source_ran_id = ue.amf_id, ue.ran_id
-    target_ran_id = ue.ran_id + 1
+    target_ran_id = target.alloc_ran_id()       # the target gNB chooses it
 
     container = transfers.source_to_target_container(source.plmn, source.cell_id, target.cell_id)
     items = [{"pDUSessionID": ue.psi, "handoverRequiredTransfer": transfers.handover_required_transfer()}]
@@ -164,10 +168,11 @@ def n2(ue, target, tac=None, register=None):
     log.info("gNB%d: Handover Required sent (target gNB%d TAC=%s)", source.id, target.id,
              target.active_tac.hex())
 
-    # the AMF asks the target gNB; if it refuses, only the source hears about it
-    gnb, req = _poll([(target, {PROC["HandoverResourceAllocation"]}),
-                      (source, {PROC["HandoverPreparation"]})], tmo)
-    if gnb is source:
+    # the AMF asks the target gNB (no UE is bound there yet, so it arrives in the gNB's own inbox);
+    # if the target refuses, only the UE on the source hears about it
+    src, req = _poll([(target, {PROC["HandoverResourceAllocation"]}),
+                      (ue, {PROC["HandoverPreparation"]})], tmo)
+    if src is ue:
         raise RuntimeError("Handover Preparation Failure: %s" % (_cause(req),))
     target_amf_id = req.ies.get(IE["AMF-UE-NGAP-ID"])
     sessions = req.ies.get(IE["PDUSessionResourceSetupListHOReq"]) or [{"pDUSessionID": ue.psi}]
@@ -177,13 +182,14 @@ def n2(ue, target, tac=None, register=None):
         target_amf_id, target_ran_id, admitted, transfers.target_to_source_container()),
         "HandoverRequestAcknowledge")
 
-    cmd = source.wait({PROC["HandoverPreparation"]}, tmo)
+    cmd = ue.wait({PROC["HandoverPreparation"]}, tmo)
     if cmd.kind != "successfulOutcome":
         raise RuntimeError("Handover Preparation Failure: %s" % (_cause(cmd),))
     log.info("gNB%d: Handover Command received", source.id)
 
     # the UE is now on the target
-    ue.gnb, ue.ran_id, ue.amf_id = target, target_ran_id, target_amf_id
+    ue.attach(target, target_ran_id)
+    ue.amf_id = target_amf_id
     target.send(messages.handover_notify(target_amf_id, target_ran_id, target.uli()), "HandoverNotify")
     log.info("gNB%d: Handover Notify sent", target.id)
 
@@ -193,6 +199,7 @@ def n2(ue, target, tac=None, register=None):
         _registration_update(ue)
 
     try:
+        # the UE has left the source gNB, so its release command arrives in the source gNB's own inbox
         rel = source.wait({PROC["UEContextRelease"]}, tmo)
     except TimeoutError:
         log.warning("gNB%d: no UE Context Release Command from the AMF after handover", source.id)

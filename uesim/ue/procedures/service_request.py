@@ -29,7 +29,7 @@ def wait_paging(ue):
              "(initial + %d retries).", needed, retries)
     end = time.time() + tmo
     while True:
-        m = ue.gnb.wait({PROC["Paging"]}, max(1.0, end - time.time()))
+        m = ue.wait({PROC["Paging"]}, max(1.0, end - time.time()))
         if not _pages_us(ue, m):
             log.info("Paging for another UE ignored")
             continue
@@ -61,7 +61,7 @@ def run(ue):
             timeout = remaining
 
         try:
-            m = ue.gnb.wait({PROC["InitialContextSetup"], PROC["DownlinkNASTransport"]}, timeout)
+            m = ue.wait({PROC["InitialContextSetup"], PROC["DownlinkNASTransport"]}, timeout)
         except TimeoutError:
             if grace_end is not None:
                 break

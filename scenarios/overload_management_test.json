@@ -1,0 +1,11 @@
+{
+  "name": "300 reg",
+  "ues": {"first": 6300, "count": 300},
+  "rate": 2,
+  "gnbs": [1, 2],
+  "flow": [
+    {"do": "register"},
+    {"do": "pdu", "wait": "2s"},
+    {"do": "deregister", "wait": "2s"}
+  ]
+}

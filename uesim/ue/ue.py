@@ -1,4 +1,6 @@
 """UE state and its public procedures. Logic lives in the handlers and procedures/."""
+import queue
+
 from ..nas.security import SecurityContext
 from ..ngap import messages
 from ..utils import plmn_bytes
@@ -6,13 +8,19 @@ from .nas_handler import NasHandler
 from .ngap_handler import NgapHandler
 from .procedures import (deregistration, handover, mobility, pdu_modification, pdu_session, registration,
                          release, reregistration, service_request)
+from ..gnb.gnb import wait_on
 
 
 class Ue:
-    def __init__(self, cfg, gnb, scen):
-        self.cfg, self.gnb, self.scen = cfg, gnb, scen
+    def __init__(self, cfg, gnb, scen, index=0):
+        """`index` 0 is the configured UE; UE n (index n-1) gets the configured IMSI plus n-1."""
+        self.cfg, self.gnb, self.scen, self.index = cfg, gnb, scen, index
+        self.number = index + 1
         u = cfg["ue"]
-        self.imsi = u["imsi"]
+        self.imsi = str(int(u["imsi"]) + index).zfill(len(u["imsi"]))
+        if len(self.imsi) != len(u["imsi"]):
+            raise ValueError("UE %d: IMSI %s is longer than the configured IMSI" % (self.number, self.imsi))
+
         self.k = bytes.fromhex(u["k"])
         self.opc = bytes.fromhex(u["opc"])
         self.dnn = u.get("apn", "internet")
@@ -45,10 +53,14 @@ class Ue:
         else:
             self.imeisv = None
 
-        # RAN / core identifiers
+        # RAN / core identifiers. The gNB keeps tables from these to the UE (see the properties below)
+        self.inbox = queue.SimpleQueue()   # downlink NGAP messages the gNB routed to this UE
+        self.on_page = None          # load runs: called instead of queueing a Paging message
+        self._bound = None           # the gNB whose tables hold this UE
         self.ran_id = 0
-        self.amf_id = None
-        self.s_tmsi = None   # (set_id, pointer, tmsi bytes)
+        self.tac = None              # TAC this UE reports (None: the gNB's active one)
+        self._amf_id = None
+        self._s_tmsi = None          # (set_id, pointer, tmsi bytes)
         self.guti_plmn = plmn_bytes(self.mcc, self.mnc)
         self.amf_region_id = None
 
@@ -68,16 +80,55 @@ class Ue:
         self.nas = NasHandler(self)
         self.ngap = NgapHandler(self)
 
+        # the gNB routes downlink messages by these, so changing them updates its tables
+    @property
+    def amf_id(self):
+        return self._amf_id
+
+    @amf_id.setter
+    def amf_id(self, value):
+        if self._bound:
+            self._bound.reindex(self._bound.by_amf, self, self._amf_id, value)
+        self._amf_id = value
+
+    @property
+    def s_tmsi(self):
+        return self._s_tmsi
+
+    @s_tmsi.setter
+    def s_tmsi(self, value):
+        if self._bound:
+            self._bound.reindex(self._bound.by_tmsi, self, self._s_tmsi, value)
+        self._s_tmsi = value
+
+    def attach(self, gnb=None, ran_id=None):
+        """Join `gnb` (default: the current one) with a new RAN-UE-NGAP-ID, leaving the previous gNB."""
+        gnb = gnb or self.gnb
+        if self._bound:
+            self._bound.unbind(self)
+        self.gnb = gnb
+        self.ran_id = ran_id if ran_id is not None else gnb.alloc_ran_id()
+        gnb.bind(self)
+        self._bound = gnb
+
+    def wait(self, codes, timeout=None):
+        """Next downlink message for this UE with a procedure code in `codes`."""
+        return wait_on(self.inbox, codes, timeout or self.gnb.timeout,
+                       "UE%d on gNB%d" % (self.number, self.gnb.id))
+
+    def uli(self):
+        return self.gnb.uli(self.tac)
+
     # ---- uplink ----------------------------------------------------------
     def initial_ue(self, nas, cause, s_tmsi=None):
         """First message of a new RRC connection (allocates a new RAN-UE-NGAP-ID)."""
-        self.ran_id += 1
+        self.attach()
         self.amf_id = None
-        self.gnb.send(messages.initial_ue_message(self.ran_id, nas, self.gnb.uli(), cause, s_tmsi),
+        self.gnb.send(messages.initial_ue_message(self.ran_id, nas, self.uli(), cause, s_tmsi),
                       "InitialUEMessage")
 
     def ul_nas(self, nas):
-        self.gnb.send(messages.uplink_nas_transport(self.amf_id, self.ran_id, nas, self.gnb.uli()),
+        self.gnb.send(messages.uplink_nas_transport(self.amf_id, self.ran_id, nas, self.uli()),
                       "UplinkNASTransport")
 
     def ul_protected(self, plain, sht):
@@ -117,4 +168,8 @@ class Ue:
 
     def wait_paging_then_service_request(self):
         service_request.wait_paging(self)
+        service_request.run(self)
+
+    def service_request(self):
+        """Service Request after the UE was paged (the paging itself is handled by the caller)."""
         service_request.run(self)

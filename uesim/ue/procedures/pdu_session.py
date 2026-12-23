@@ -9,6 +9,9 @@ log = logging.getLogger("sim")
 
 
 def run(ue, psi=None, dnn=None):
+    """Establish a PDU session. `psi` and `dnn` default to the configured ones."""
+    psi, dnn = psi or ue.next_psi, dnn or ue.dnn
+    s0 = ue.gnb.cfg["snssais"][0]
     """
     Establish a PDU session for the UE.
 
@@ -53,6 +56,8 @@ def run(ue, psi=None, dnn=None):
     # Wait until the network's NAS response confirms PDU session acceptance.
     # The loop may receive and process several related NGAP procedures first.
     while not ue.pdu_accept:
+        m = ue.wait({PROC["PDUSessionResourceSetup"], PROC["DownlinkNASTransport"],
+                     PROC["InitialContextSetup"]})
         m = ue.gnb.wait({PROC["PDUSessionResourceSetup"], PROC["DownlinkNASTransport"],
                          PROC["InitialContextSetup"]})
 

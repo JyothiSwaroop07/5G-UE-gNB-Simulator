@@ -1,0 +1,17 @@
+{
+  "name": "full_flow",
+  "ues": {"first": 6400, "count": 100},
+  "rate": 1,
+  "gnbs": [1, 2, 3],
+  "timeout": "20s",
+  "flow": [
+    {"do": "register"},
+    {"do": "pdu", "dnn": "internet", "wait": "2s"},
+    {"do": "release", "wait": "2s"},
+    {"repeat": 2, "flow": [
+      {"do": "mobility", "gnb": "next"},
+      {"do": "release", "wait": "2s"}
+    ]},
+    {"do": "deregister", "wait": "2s"}
+  ]
+}

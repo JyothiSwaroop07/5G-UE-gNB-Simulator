@@ -25,7 +25,7 @@ def run(ue):
     ue.initial_ue(ue.reg_req, "mo-Signalling")
     log.info("UE: Registration Request sent on gNB%d", ue.gnb.id)
     while not ue.registered:
-        m = ue.gnb.wait({PROC["DownlinkNASTransport"], PROC["InitialContextSetup"]})
+        m = ue.wait({PROC["DownlinkNASTransport"], PROC["InitialContextSetup"]})
         ue.ngap.update_amf_id(m)
         if m.code == PROC["InitialContextSetup"]:
             ue.ngap.initial_context_setup(m)

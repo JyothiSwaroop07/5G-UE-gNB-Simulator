@@ -41,6 +41,9 @@ def parse_args():
     st.add_argument("--json", action="store_true", help="print the raw JSON")
     ls.add_parser("stop", help="Stop the load run")
 
+    pr = sub.add_parser("pdu-release", parents=[ue_opt], help="UE-requested PDU session release")
+    pr.add_argument("--psi", type=int, help="PDU session to release (default: the highest PSI in use)")
+
     pm = sub.add_parser("pdu-modify", parents=[ue_opt],
                         help="UE-requested PDU session modification (request a QoS rule / flow)")
     # arguments for the PDU session ID, QFI, 5QI, GBR, remote IP/port, protocol, direction, and segregation
@@ -180,6 +183,8 @@ def main():
         args = {"psi": a.psi, "qfi": a.qfi, "five_qi": a.five_qi, "gbr_kbps": a.gbr_kbps,
                 "remote_ip": a.remote_ip, "remote_port": a.remote_port, "protocol": proto,
                 "direction": a.direction, "segregation": a.segregation}
+    elif a.command == "pdu_release":
+        args = {"psi": a.psi}
     elif a.command == "deregister":
         args = {"switch_off": a.switch_off}
     elif a.command in ("periodic", "reregister"):

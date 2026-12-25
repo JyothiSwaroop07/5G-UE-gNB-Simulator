@@ -16,8 +16,8 @@ log = logging.getLogger("sim")
 
 # procedures the AMF sends about one UE; if their IDs match nobody, a lone UE still gets them
 UE_PROCS = {PROC[n] for n in ("DownlinkNASTransport", "InitialContextSetup", "PDUSessionResourceSetup",
-                              "PDUSessionResourceModify", "UEContextRelease", "HandoverPreparation",
-                              "PathSwitchRequest")}
+                              "PDUSessionResourceModify", "PDUSessionResourceRelease", "UEContextRelease",
+                              "HandoverPreparation", "PathSwitchRequest")}
 
 
 def paging_key(m):

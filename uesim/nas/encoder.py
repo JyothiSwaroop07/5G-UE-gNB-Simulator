@@ -122,3 +122,16 @@ def pdu_session_modification_request(psi, pti, qfi, components, direction="both"
 def pdu_session_modification_complete(psi, pti):
     sm = bytes([c.EPD_5GSM, psi, pti, c.PDU_SESSION_MODIFICATION_COMPLETE])
     return bytes([c.EPD_5GMM, 0x00, c.UL_NAS_TRANSPORT, 0x01]) + _lv_e(sm) + bytes([0x12, psi])
+
+# ---- UE-requested PDU session release --------------------------------------
+def pdu_session_release_request(psi, pti, cause=0x1A):
+    """UL NAS Transport carrying PDU SESSION RELEASE REQUEST (default cause: regular deactivation)."""
+    sm = bytes([c.EPD_5GSM, psi, pti, c.PDU_SESSION_RELEASE_REQUEST])
+    if cause is not None:
+        sm += bytes([0x59, cause])
+    return bytes([c.EPD_5GMM, 0x00, c.UL_NAS_TRANSPORT, 0x01]) + _lv_e(sm) + bytes([0x12, psi])
+
+
+def pdu_session_release_complete(psi, pti):
+    sm = bytes([c.EPD_5GSM, psi, pti, c.PDU_SESSION_RELEASE_COMPLETE])
+    return bytes([c.EPD_5GMM, 0x00, c.UL_NAS_TRANSPORT, 0x01]) + _lv_e(sm) + bytes([0x12, psi])

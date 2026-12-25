@@ -64,6 +64,18 @@ class NgapHandler:
             if it.get("nAS-PDU"):
                 ue.nas.handle(bytes(it["nAS-PDU"]))
 
+    def pdu_session_resource_release(self, m):
+        """PDU Session Resource Release Command: answer for every listed session. The NAS message
+        (the 5GSM Release Command) is handed to the UE by deliver_nas()."""
+        ue = self.ue
+        items = m.ies.get(IE["PDUSessionResourceToReleaseListRelCmd"], [])
+        res = [{"pDUSessionID": it["pDUSessionID"],
+                "pDUSessionResourceReleaseResponseTransfer": transfers.release_response_transfer()}
+               for it in items]
+        ue.gnb.send(messages.pdu_session_resource_release_response(ue.amf_id, ue.ran_id, res),
+                    "PDUSessionResourceReleaseResponse")
+        log.info("gNB%d: PDU Session Resource Release Response sent", ue.gnb.id)
+
     def release_complete(self):
         ue = self.ue
         ue.gnb.send(messages.ue_context_release_complete(ue.amf_id, ue.ran_id),

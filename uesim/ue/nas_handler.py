@@ -122,6 +122,7 @@ class NasHandler:
     def on_deregistration_accept(self, m):
         log.info("UE: *** Deregistration Accept received ***")
         self.ue.dereg_accepted = True
+        self.ue.pdu_psis.clear()
 
     def on_status(self, m):
         cause = m[3] if len(m) > 3 else None
@@ -157,6 +158,10 @@ class NasHandler:
             self.on_pdu_modification_command(sm)
         elif mt == c.PDU_SESSION_MODIFICATION_REJECT:
             raise RuntimeError("PDU Session Modification Reject: 5GSM cause %s" % causes.sm(sm[4]))
+        elif mt == c.PDU_SESSION_RELEASE_COMMAND:
+            self.on_pdu_release_command(sm)
+        elif mt == c.PDU_SESSION_RELEASE_REJECT:
+            raise RuntimeError("PDU Session Release Reject: 5GSM cause %s" % causes.sm(sm[4]))
         else:
             log.info("UE: 5GSM type 0x%02x ignored", mt)
 
@@ -175,6 +180,24 @@ class NasHandler:
                  or "no flow descriptions")
         ue.ul_protected(encoder.pdu_session_modification_complete(psi, pti), c.SHT_INTEGRITY_CIPHERED)
         ue.pdu_mod_done = True
+
+    def on_pdu_release_command(self, sm):
+        """Network releases a PDU session (asked for by the UE or not): confirm and forget the session."""
+        ue = self.ue
+        psi, pti = sm[1], sm[2]
+        cause = sm[4] if len(sm) > 4 else None
+        log.info("UE: PDU Session %d Release Command (PTI %d, 5GSM cause %s) -> Complete", psi, pti,
+                 causes.sm(cause) if cause is not None else "none")
+        ue.ul_protected(encoder.pdu_session_release_complete(psi, pti), c.SHT_INTEGRITY_CIPHERED)
+        ue.pdu_psis.discard(psi)
+        if ue.pdu_psis:
+            if ue.psi == psi:
+                ue.psi = max(ue.pdu_psis)
+        else:                               # the last session is gone
+            ue.pdu_ip = None
+            ue.pdu_accept = False
+            ue.qfis = [1]
+        ue.pdu_released = psi
 
     def on_configuration_update_command(self, m):
         log.info("UE: 5GMM Configuration Update Command received -> sending Complete")

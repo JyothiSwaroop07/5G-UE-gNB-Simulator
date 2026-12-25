@@ -6,7 +6,7 @@ from ..ngap import messages
 from ..utils import plmn_bytes
 from .nas_handler import NasHandler
 from .ngap_handler import NgapHandler
-from .procedures import (deregistration, handover, mobility, pdu_modification, pdu_session, registration,
+from .procedures import (deregistration, handover, mobility, pdu_modification, pdu_session, pdu_release, registration,
                          release, reregistration, service_request)
 from ..gnb.gnb import wait_on
 
@@ -31,6 +31,8 @@ class Ue:
 
         self.pti = 1      # last procedure transaction identity used (establishment uses 1)
         self.pdu_mod_done = False
+        self.pdu_released = None   # PSI of the last PDU session the network released
+        self.pdu_psis = set()      # PSIs of the established PDU sessions
 
         #Serving network (gNBs, serving network name, GUTI)
         self.mcc, self.mnc = cfg["plmn"]["mcc"], cfg["plmn"]["mnc"]
@@ -144,6 +146,9 @@ class Ue:
 
     def pdu_modify(self, psi=None, **spec):
         pdu_modification.run(self, psi or self.psi, spec)
+
+    def pdu_release(self, psi):
+        pdu_release.run(self, psi)
 
     def release(self):
         release.run(self)

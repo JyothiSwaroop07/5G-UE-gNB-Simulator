@@ -74,3 +74,4 @@ def run(ue, psi=None, dnn=None):
 
     # Record the successfully established PSI in the UE state.
     ue.psi = psi
+    ue.pdu_psis.add(psi)

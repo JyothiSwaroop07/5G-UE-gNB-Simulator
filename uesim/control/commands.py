@@ -68,6 +68,19 @@ def pdu_modify(state, args):
     ue.pdu_modify(psi, **spec)
     return "PDU session %d modified; QoS flows now %s" % (psi, ue.qfis)
 
+def pdu_release(state, args):
+    ue = _ue(state, args)
+    if not ue.registered:
+        raise RuntimeError("Register the UE first")
+    if not ue.context_active:
+        raise RuntimeError("UE is CM-IDLE; perform Service Request or mobility procedure first")
+    if not ue.pdu_psis:
+        raise RuntimeError("No PDU session to release")
+    psi = int(args["psi"]) if args.get("psi") else max(ue.pdu_psis)
+    if psi not in ue.pdu_psis:
+        raise ValueError("PDU session %d is not established (established: %s)" % (psi, sorted(ue.pdu_psis)))
+    ue.pdu_release(psi)
+    return "PDU session %d released; remaining: %s" % (psi, sorted(ue.pdu_psis) or "none")
 
 def release(state, args):
     ue = _ue(state, args)
@@ -208,6 +221,7 @@ COMMANDS = {
     "paging": paging, "close": close, "deregister": deregister,
     "xn_handover": xn_handover, "n2_handover": n2_handover,
     "pdu_modify": pdu_modify,
+    "pdu_release": pdu_release,
     "load_check": load_check, "load_start": load_start, "load_status": load_status, "load_stop": load_stop,
 }
 ALLOWED_BEFORE_START = {"status", "start", "load_check"}

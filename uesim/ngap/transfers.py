@@ -126,3 +126,7 @@ def modify_response_transfer(qfis):
     """Accept the added or modified QoS flows; no user-plane tunnel change."""
     value = {"qosFlowAddOrModifyResponseList": [{"qosFlowIdentifier": q} for q in qfis]} if qfis else {}
     return _encode("PDUSessionResourceModifyResponseTransfer", value)
+
+def release_response_transfer():
+    """Answer to a PDU Session Resource Release Command: nothing to report."""
+    return _encode("PDUSessionResourceReleaseResponseTransfer", {})

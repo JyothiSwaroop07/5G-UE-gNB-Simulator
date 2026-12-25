@@ -62,6 +62,12 @@ def pdu_session_resource_modify_response(amf_id, ran_id, session_items):
         ies.append(ie("PDUSessionResourceModifyListModRes", "ignore", session_items))
     return enc("successfulOutcome", "PDUSessionResourceModify", "PDUSessionResourceModifyResponse", ies)
 
+def pdu_session_resource_release_response(amf_id, ran_id, session_items):
+    ies = _ue_ids(amf_id, ran_id, "ignore")
+    if session_items:
+        ies.append(ie("PDUSessionResourceReleasedListRelRes", "ignore", session_items))
+    return enc("successfulOutcome", "PDUSessionResourceRelease", "PDUSessionResourceReleaseResponse", ies)
+
 def ue_context_release_request(amf_id, ran_id):
     ies = _ue_ids(amf_id, ran_id, "reject") + [
         ie("Cause", "ignore", ("radioNetwork", "user-inactivity"))]

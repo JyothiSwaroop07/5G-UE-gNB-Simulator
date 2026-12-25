@@ -16,6 +16,7 @@ The daemon stays running so the SCTP connections and the UE state are kept betwe
 | `register` | Initial registration (authentication, security mode, registration complete) |
 | `pdu [dnn] [--psi N]` | PDU session establishment. Without a dnn the one in config.json is used. Without `--psi` the next free PSI is used, so running it again opens a second session |
 | `pdu-modify [options]` | UE-requested PDU session modification: asks the network for a QoS rule (and optionally a new QoS flow) for the traffic you describe. See "PDU session modification" below |
+| `pdu-release [--psi N]` | UE-requested PDU session release. Without `--psi` the highest PSI in use is released. See "PDU session release" below |
 | `release` (or `idle`) | gNB releases the UE context, UE goes to idle |
 | `paging` | Waits for paging from the AMF, then sends a Service Request |
 | `periodic [--tac <tac>]` | Periodic registration update from idle, on the serving gNB |
@@ -135,6 +136,19 @@ The UE sends a PDU Session Modification Request and waits for the network's PDU 
 
 The request carries a requested QoS rule with one packet filter. With no options the filter matches all traffic on the existing default QoS flow. The options below describe the traffic and, optionally, ask for a new flow:
 
+**PDU session release**
+
+```
+register -> pdu -> pdu-release
+register -> pdu internet -> pdu ims --psi 2 -> pdu-release --psi 2
+```
+
+The UE sends a PDU Session Release Request and waits for the network's PDU Session Release Command. It then answers with a PDU Session Release Complete. The UE must be registered, connected (not idle) and have at least one PDU session. Without `--psi` the highest PSI in use is released.
+
+Don't confuse it with `release`, which only releases the UE context on the gNB side and takes the UE to idle. The PDU sessions stay.
+
+The Command can arrive in an NGAP PDU Session Resource Release Command (the gNB answers with a Release Response and passes the NAS message to the UE) or in a plain Downlink NAS Transport. Both are handled. If the SMF rejects the request, the command fails with the 5GSM cause. When the last session is released, the UE IP and the QoS flows the UE knows about are cleared. If nothing arrives, the command ends when `scenario.procedure_timeout` expires.
+
 | Option | Meaning |
 |---|---|
 | `--remote-ip` | Remote IPv4 address to match. `a.b.c.d/len` matches a whole prefix, a plain address matches that host only |
@@ -212,6 +226,7 @@ Quiet logging and the pycrate shortcut are switched on only while a run is activ
 | `register` | |
 | `pdu` | `dnn`, `psi` |
 | `pdu_modify` | `psi`, `qfi`, `five_qi`, `gbr_kbps`, `remote_ip`, `remote_port`, `protocol` (a number: 6 tcp, 17 udp, 1 icmp), `direction`, `segregation` |
+| `pdu_release` | `psi` |
 | `release` (or `idle`) | |
 | `periodic`, `reregister` | `tac` |
 | `mobility` | `gnb`: a gNB ID, or `next`, `prev`, `random` (relative to the UE's current gNB, within `gnbs`). `tac` |
@@ -262,3 +277,84 @@ The `errors:` list at the bottom groups the most common failure messages. `WARNI
 - **One process uses about one CPU core** (Python). A long flow costs several milliseconds of CPU per UE, so about 100 to 125 UEs per second per process. For more, we need to run several daemons with different `gnb_id`s, `--socket` paths and IMSI ranges which i will update the actual procedure and support soon.
 - **Check the AMF side too.** The AMF has to accept the extra gNBs, and the subscribers must exist.
 - **Don't use manual commands on UE numbers a run is using.**
+
+## Configuration (`config.json`)
+
+| Key | Meaning |
+|---|---|
+| `amf.ip`, `amf.port` | AMF N2 address (SCTP, usually 38412) |
+| `amf.local` | Local IP to bind. Set this (see Notes) |
+| `amf.timeout` | How long to wait for AMF replies, e.g. `30s` |
+| `plmn.mcc`, `plmn.mnc` | PLMN used by all gNBs |
+| `gnbs[]` | One entry per gNB: `gnb_id`, `tacs`, `snssais`. An optional `amf` object in an entry (for example its own `ip`) overrides the common AMF address for that gNB |
+| `ue.imsi`, `ue.k`, `ue.opc` | Subscriber identity and keys. This is UE 1; UE n has the IMSI plus n-1 |
+| `ue.mnc_len` | MNC length of the home PLMN, which is taken from the IMSI (default: the serving MNC length if the MCC matches, else 2) |
+| `ue.apn` | DNN requested for the PDU session |
+| `ue.imei`, `ue.svn` (or `ue.imeisv`) | Equipment identity sent when the AMF asks for it |
+| `scenario.paging_retries_before_response` | Pages to ignore before answering |
+| `scenario.paging_wait_timeout` | How long `paging` waits for the AMF |
+| `scenario.procedure_timeout` | Time limit for mobility, deregistration, handover and PDU session modification |
+| `scenario.registration_complete_delay` | Delay after receiving Registration Accept and before sending Registration Complete; accepts durations such as `500ms` or `2s` (default `0s`) |
+| `scenario.handover_registration_delay` | Delay after Handover Notify before sending the Registration during n2-handover, for example `100ms`, `2s` (default `1s`) |
+| `scenario.pdu_session_id` | PDU session ID used first (default 1) |
+| `scenario.procedure_timeout` | Time limit for mobility, deregistration, handover, PDU session modification and PDU session release |
+| `scenario.n3_ip` | N3 address in the session response. Empty uses the local IP |
+
+
+## Folder layout
+
+```
+start_gnbs.py        starts the daemon
+testctl.py           command-line client
+close_gnbs.py        shortcut for "testctl.py close"
+config.json          settings
+scenarios/           example load scenarios (JSON)
+
+uesim/
+  utils.py           small helpers (PLMN, BCD, durations)
+  crypto.py          Milenage, key derivation, NIA1
+  ngap/              N2 layer
+    constants.py       procedure codes and IE ids
+    codec.py           encode / decode
+    messages.py        builders for each NGAP message
+    transfers.py       PDU session resource transfers
+  nas/               N1 layer
+    constants.py       message types
+    causes.py          5GMM / 5GSM cause names
+    identity.py        SUCI and 5G-GUTI encoding
+    encoder.py         messages sent by the UE
+    parser.py          messages received by the UE
+    security.py        NAS keys, counters, integrity
+  gnb/               gNB side
+    sctp.py            SCTP socket
+    gnb.py             one gNB: connection, NG Setup, and routing of each
+                       downlink message to the UE it belongs to
+  ue/                UE side
+    ue.py              UE state and public methods
+    nas_handler.py     reacts to downlink NAS messages
+    ngap_handler.py    reacts to downlink NGAP messages
+    procedures/        one file per procedure
+      registration.py, pdu_session.py, pdu_modification.py, pdu_release.py, release.py,
+      service_request.py, mobility.py, reregistration.py, deregistration.py,
+      handover.py
+  control/           daemon and client
+    server.py          socket server
+    client.py          command-line parsing
+    commands.py        checks and dispatch for each command
+    state.py           gNBs and UEs kept alive between commands
+  load/              load testing
+    scenario.py        reads and checks a scenario file, splits the UEs by percentage
+    engine.py          starts UEs at the set rate and walks each through its steps
+    stats.py           counters and latency numbers shown by "load status"
+```
+
+## How many UEs share a gNB
+
+Each gNB keeps lookup tables from RAN-UE-NGAP-ID, AMF-UE-NGAP-ID and 5G-S-TMSI to the UE. The reader thread decodes each message from the AMF and puts it in the inbox of the UE it belongs to, and each procedure waits on its own UE's inbox. Messages that belong to no UE (NG Setup, a Handover Request for a UE not on this gNB yet) go to the gNB's own inbox. If exactly one UE is on a gNB and the IDs in a message match nobody, the message still goes to that UE. RAN-UE-NGAP-IDs are handed out per gNB, and the TAC a UE reports is kept per UE.
+
+## Adding something new
+
+- **New procedure:** add a file in `uesim/ue/procedures/`, a method in `ue/ue.py`, a function in `control/commands.py`, and a subcommand in `control/client.py`. Wait for messages with `ue.wait(...)`, not `ue.gnb.wait(...)`.
+- **New load step:** add it to `STEPS` in `load/scenario.py` with the daemon command it runs and the options it accepts.
+- **New NAS message:** build it in `nas/encoder.py`, and handle the reply in `ue/nas_handler.py`.
+- **New NGAP message:** add a builder in `ngap/messages.py`.

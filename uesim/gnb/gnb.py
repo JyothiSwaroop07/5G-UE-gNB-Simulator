@@ -92,9 +92,11 @@ class Gnb:
         while not self._reader_stop.is_set():
             try:
                 data = self.sock.recv()
-            except OSError:
+            except OSError as e:
+                log.warning("gNB%d: SCTP receive error: %s", self.id, e)
                 data = b""
             if not data:
+                log.warning("gNB%d: SCTP association closed", self.id)
                 self._closed()
                 return
             try:

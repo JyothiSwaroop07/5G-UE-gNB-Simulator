@@ -6,6 +6,7 @@ import sys
 import time
 
 from . import SOCKET_PATH
+from ..load.stats import BOUNDS_MS
 
 SIMPLE_COMMANDS = [
     ("status", "Show gNB and UE state"), ("register", "Initial UE registration"),
@@ -119,7 +120,7 @@ def format_load(r):
         "step", "started", "ok", "fail", "timeout", "cps/5s", "avg ms", "p95 ms", "max ms", "late max"))
     for name, s in r["steps"].items():
         cps = [v for k, v in s.items() if k.startswith("cps_")][0]
-        p95 = s["p95_ms"] if s["p95_ms"] is not None else ">30000"
+        p95 = s["p95_ms"] if s["p95_ms"] is not None else ">%g" % BOUNDS_MS[-1]
         lines.append("%-12s %8d %8d %6d %7d %8s %8s %8s %8s %9s" % (
             name, s["started"], s["ok"], s["fail"], s["timeout"], cps, s["avg_ms"], p95, s["max_ms"],
             "%s ms" % s["late_max_ms"]))

@@ -264,7 +264,7 @@ register     12000 11850   10       2   200.0   312.4     500  1803.2    1.9 ms
 |---|---|
 | `started`, `ok`, `fail`, `timeout` | Counts for that step. A timeout is no answer from the AMF within the time limit |
 | `cps/5s` | Real start rate of the step over the last 5 seconds. This is the number to compare with your `rate` |
-| `avg`, `p95`, `max ms` | How long the step took. `p95` is the upper edge of a histogram bucket (1, 2, 5, 10 ... 30000 ms), so it is an upper bound, not exact |
+| `avg`, `p95`, `max ms` | How long the successful steps took. Failed and timed-out steps are only counted, not timed. `p95` is the upper edge of a histogram bucket, and each bucket is about 20% wider than the one before, so it is an upper bound at most about 20% above the real value |
 | `late max` | Longest time between when a step was due and when it really started. If this grows, this machine or the AMF is not keeping up with the rate |
 
 The `errors:` list at the bottom groups the most common failure messages. `WARNING:` lines appear when the worker pool is nearly full or steps start more than 100 ms late.

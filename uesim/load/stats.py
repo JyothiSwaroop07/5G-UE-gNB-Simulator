@@ -1,15 +1,23 @@
 """Counters of a load run: per step, latency histogram, how late steps started, and recent rates."""
 import threading
+import bisect
+
+def _bounds(first=1.0, factor=1.2, last=60000.0):
+    """Upper edges of the latency buckets in ms: each about 20% wider than the before one"""
+    out, b = [], first
+    while b <= last:
+        out.append(b)
+        b *= factor
+    
+    return tuple(out)
 
 # upper edges of the latency buckets, in ms
-BOUNDS_MS = (1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 30000)
-
-
+BOUNDS_MS = _bounds()
 class StepStats:
     def __init__(self):
         self.started = self.ok = self.fail = self.timeout = 0
-        self.total = self.longest = 0.0
-        self.hist = [0] * (len(BOUNDS_MS) + 1)
+        self.total = self.longest = 0.0   #time and longest time of the ok requests only
+        self.hist = [0] * (len(BOUNDS_MS) + 1)  #duration of ok requests only
         self.late_total = self.late_max = 0.0
         self.per_second = {}            # whole second of the run -> steps started in it
 
@@ -50,13 +58,10 @@ class Stats:
         with self.mu:
             s = self._get(name)
             setattr(s, outcome, getattr(s, outcome) + 1)
-            s.total += seconds
-            s.longest = max(s.longest, seconds)
-            ms = seconds * 1000
-            i = 0
-            while i < len(BOUNDS_MS) and ms > BOUNDS_MS[i]:
-                i += 1
-            s.hist[i] += 1
+            if outcome == "ok":             # failed and timed-out steps are counted but not timed
+                s.total += seconds
+                s.longest = max(s.longest, seconds)
+                s.hist[bisect.bisect_left(BOUNDS_MS, seconds * 1000)] += 1
             if err is not None:
                 self._error(name, err)
 
@@ -81,12 +86,11 @@ class Stats:
                 recent = sum(s.per_second.get(t, 0) for t in range(end - span, end))
                 for t in [t for t in s.per_second if t < end - 20]:
                     del s.per_second[t]                         # only the recent seconds are needed
-                done = s.ok + s.fail + s.timeout
                 out[name] = {
                     "started": s.started, "ok": s.ok, "fail": s.fail, "timeout": s.timeout,
                     "cps_last_%ds" % window: round(recent / float(span), 1),
-                    "avg_ms": round(s.total / done * 1000, 1) if done else None,
-                    "p50_ms": s.percentile(50), "p95_ms": s.percentile(95),
+                    "avg_ms": round(s.total / s.ok * 1000, 1) if s.ok else None,
+                    "p50_ms": s.percentile(50), "p95_ms": round(s.percentile(95), 2),
                     "max_ms": round(s.longest * 1000, 1),
                     "late_avg_ms": round(s.late_total / s.started * 1000, 2) if s.started else None,
                     "late_max_ms": round(s.late_max * 1000, 1)}

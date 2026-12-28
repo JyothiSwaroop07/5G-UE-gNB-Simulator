@@ -197,6 +197,44 @@ def cmd_start(a):
     print("\nFollow it with: python3 clusterctl.py status --watch 2")
 
 
+def cmd_run(a):
+    """Start another scenario on the daemons that are already up (their UEs stay registered)."""
+    st = need_state(a.dir)
+    daemons = st["daemons"]
+    gone = [d["name"] for d in daemons if not alive(d["pid"])]
+    if gone:
+        fail("%s is not running; start the cluster again with: clusterctl.py start ..." % ", ".join(gone))
+    cfg, scn = read_json(a.config, "config"), read_json(a.scenario, "scenario")
+    try:
+        stride, parts = plan(cfg, scn, len(daemons))
+    except ValueError as e:
+        fail(e)
+    results = {}
+
+    def go(d, s):
+        try:
+            results[d["name"]] = ask(d["socket"], "load_start", {"scenario": s})
+        except Exception as e:
+            results[d["name"]] = "ERROR: %s" % e
+    threads = [threading.Thread(target=go, args=(d, s)) for d, (_c, s) in zip(daemons, parts)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    for d, (_c, s) in zip(daemons, parts):
+        print("  %s: %s" % (d["name"], results[d["name"]]))
+        if not str(results[d["name"]]).startswith("ERROR"):
+            with open(d["scenario"], "w") as f:
+                json.dump(s, f, indent=2)
+            d["ues"] = [s["ues"]["first"], s["ues"]["count"]]
+    st["scenario"] = scn.get("name", "load")
+    with open(state_file(a.dir), "w") as f:
+        json.dump(st, f, indent=2)
+    bad = [n for n, r in results.items() if str(r).startswith("ERROR")]
+    if bad:
+        fail("the load did not start on %s (a load still running there? use: clusterctl.py stop)" % ", ".join(bad))
+    print("\nFollow it with: python3 clusterctl.py status --watch 2")
+
 # ---- status --------------------------------------------------------------------------------------
 def collect(st):
     """([(daemon, status)], [(daemon, why not)]) for every daemon of the cluster."""
@@ -292,6 +330,10 @@ def main():
     st.add_argument("-v", "--verbose", action="store_true", help="debug logs in the daemons")
     st.add_argument("--ready-timeout", type=float, default=120, help="seconds to wait for the gNBs to connect")
     st.add_argument("--daemon-script", help=argparse.SUPPRESS)
+
+    rn = sub.add_parser("run", help="start another scenario on the daemons that are already running")
+    plan_args(rn)
+
     ss = sub.add_parser("status", help="the load status of all daemons added together")
     ss.add_argument("--watch", type=float, metavar="SECONDS", help="repeat every SECONDS until the load ends")
     ss.add_argument("--json", action="store_true", help="print the raw numbers")
@@ -300,4 +342,4 @@ def main():
     a = ap.parse_args()
     if getattr(a, "daemons", 1) < 1:
         fail("--daemons must be at least 1")
-    {"check": cmd_check, "start": cmd_start, "status": cmd_status, "stop": cmd_stop, "down": cmd_down}[a.command](a)
+    {"check": cmd_check, "start": cmd_start, "run": cmd_run, "status": cmd_status, "stop": cmd_stop, "down": cmd_down}[a.command](a)

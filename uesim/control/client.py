@@ -120,9 +120,14 @@ def format_load(r):
         "step", "started", "ok", "fail", "timeout", "cps/5s", "avg ms", "p95 ms", "max ms", "late max"))
     for name, s in r["steps"].items():
         cps = [v for k, v in s.items() if k.startswith("cps_")][0]
-        p95 = s["p95_ms"] if s["p95_ms"] is not None else ">%g" % BOUNDS_MS[-1]
-        lines.append("%-12s %8d %8d %6d %7d %8s %8s %8s %8s %9s" % (
-            name, s["started"], s["ok"], s["fail"], s["timeout"], cps, s["avg_ms"], p95, s["max_ms"],
+        if not s["ok"]:                              # nothing succeeded, so there is nothing to time
+            p95, avg, mx = "-", "-", "-"
+        else:
+            p95 = s["p95_ms"] if s["p95_ms"] is not None else ">%g" % BOUNDS_MS[-1]
+            avg, mx = s["avg_ms"], s["max_ms"]
+        ok_pct = "%.1f" % s["ok_pct"] if s.get("ok_pct") is not None else "-"
+        lines.append("%-12s %8d %8d %6d %7d %6s %8s %8s %8s %8s %9s" % (
+            name, s["started"], s["ok"], s["fail"], s["timeout"], ok_pct, cps, avg, p95, mx,
             "%s ms" % s["late_max_ms"]))
     if r["top_errors"]:
         lines.append("")

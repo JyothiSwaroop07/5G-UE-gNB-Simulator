@@ -35,11 +35,14 @@ class SecurityContext:
             cnt = sqn
         else:
             cnt = (self.dl_last & ~0xFF) | sqn
-            if cnt <= self.dl_last:
+            # Only a smaller SQN means the 8-bit counter wrapped. The same
+            # SQN again is a retransmission and keeps the same COUNT.
+            if sqn < (self.dl_last & 0xFF):
                 cnt += 256
-        self.dl_last = cnt
         mac = crypto.nia1(self.knas_int, cnt, 1, buf[6:])
         if mac != buf[2:6]:
+            # a message that does not verify must not move the COUNT
             log.warning("DL NAS MAC mismatch (count=%d) - check NIA1 / keys", cnt)
         else:
+            self.dl_last = max(self.dl_last, cnt)
             log.debug("DL NAS MAC ok (count=%d)", cnt)

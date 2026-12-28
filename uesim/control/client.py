@@ -116,8 +116,8 @@ def format_load(r):
     for w in r.get("warnings", []):
         lines.append("WARNING: " + w)
     lines.append("")
-    lines.append("%-12s %8s %8s %6s %7s %8s %8s %8s %8s %9s" % (
-        "step", "started", "ok", "fail", "timeout", "cps/5s", "avg ms", "p95 ms", "max ms", "late max"))
+    lines.append("%-12s %8s %8s %6s %7s %6s %8s %8s %8s %8s %9s" % (
+        "step", "started", "ok", "fail", "timeout", "ok %", "cps/5s", "avg ms", "p95 ms", "max ms", "late max"))
     for name, s in r["steps"].items():
         cps = [v for k, v in s.items() if k.startswith("cps_")][0]
         if not s["ok"]:                              # nothing succeeded, so there is nothing to time

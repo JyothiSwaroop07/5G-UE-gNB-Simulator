@@ -1,12 +1,13 @@
 """Counters of a load run: per step, latency histogram, how late steps started, and recent rates."""
 import threading
 import bisect
+import re
 
 def _bounds(first=1.0, factor=1.2, last=60000.0):
     """Upper edges of the latency buckets in ms: each about 20% wider than the before one"""
     out, b = [], first
     while b <= last:
-        out.append(b)
+        out.append(round(b, 2))
         b *= factor
     
     return tuple(out)
@@ -73,7 +74,7 @@ class Stats:
             self._error(name, err)
 
     def _error(self, name, err):
-        text = "%s: %s" % (name, str(err).replace("\n", " ")[:160])
+        text = "%s: %s" % (name, re.sub(r"UE\d+", "UE*", str(err).replace("\n", " ")[:160]))
         self.errors[text] = self.errors.get(text, 0) + 1
 
     def snapshot(self, now, window=5):
@@ -86,11 +87,14 @@ class Stats:
                 recent = sum(s.per_second.get(t, 0) for t in range(end - span, end))
                 for t in [t for t in s.per_second if t < end - 20]:
                     del s.per_second[t]                         # only the recent seconds are needed
+                finished = s.ok + s.fail + s.timeout
                 out[name] = {
                     "started": s.started, "ok": s.ok, "fail": s.fail, "timeout": s.timeout,
+                    "ok_pct": round(100.0 * s.ok / finished, 1) if finished else None,
+                    "hist": list(s.hist),
                     "cps_last_%ds" % window: round(recent / float(span), 1),
                     "avg_ms": round(s.total / s.ok * 1000, 1) if s.ok else None,
-                    "p50_ms": s.percentile(50), "p95_ms": round(s.percentile(95), 2),
+                    "p50_ms": s.percentile(50), "p95_ms": s.percentile(95),
                     "max_ms": round(s.longest * 1000, 1),
                     "late_avg_ms": round(s.late_total / s.started * 1000, 2) if s.started else None,
                     "late_max_ms": round(s.late_max * 1000, 1)}

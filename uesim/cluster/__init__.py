@@ -1,0 +1,1 @@
+"""Several daemons driven as one: splitting a scenario, merging their status, starting and stopping them."""

@@ -32,10 +32,13 @@ STEPS = {
     "periodic": ("periodic", ("tac",)),
     "reregister": ("reregister", ("tac",)),
     "mobility": ("mobility", ("gnb", "tac")),
+    "xn_handover": ("xn_handover", ("gnb", "tac", "register")),
+    "n2_handover": ("n2_handover", ("gnb", "tac", "register")),
     "deregister": ("deregister", ("switch_off",)),
     "paging": (None, ("retries", "timeout")),    # waits for the AMF to page the UE, then Service Request
 }
 GNB_CHOICES = ("next", "prev", "random")     # values of "gnb" in a mobility step
+GNB_STEPS = ("mobility", "xn_handover", "n2_handover")     # steps that move the UE to another gNB
 COMMON = {"do", "wait", "rate", "repeat"}
 # Each split gives UE n a position n*alpha mod 1 (a Weyl sequence). Any run of consecutive UE numbers is spread
 # almost evenly over 0..1, so the percentages come out right to within a few UEs, and different splits
@@ -124,9 +127,9 @@ def _parse_flow(raw, counter, where):
             raise ScenarioError("%s: %s does not take %s" % (here, name, ", ".join(sorted(extra))))
         args = {k: item[k] for k in allowed if k in item}
         gnb = args.get("gnb")
-        if name == "mobility":
+        if name in GNB_STEPS:
             if gnb is None:
-                raise ScenarioError("%s: mobility needs \"gnb\" (a gNB ID, or next / prev / random)" % here)
+                raise ScenarioError("%s: %s needs \"gnb\" (a gNB ID, or next / prev / random)" % (here, name))
             if gnb not in GNB_CHOICES:
                 try:
                     args["gnb"] = int(gnb)

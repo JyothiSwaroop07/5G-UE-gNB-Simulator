@@ -22,6 +22,7 @@ from pycrate_asn1rt.asnobj import ASN1Obj
 from ..control import commands
 from ..utils import parse_dur
 from .stats import Stats
+from .scenario import GNB_STEPS
 
 log = logging.getLogger("load")
 sim_log = logging.getLogger("sim")
@@ -270,7 +271,7 @@ class Run:
             task.ue.service_request()                       # the page already arrived
             return
         args = dict(step.args, ue=task.n)
-        if step.name == "mobility":
+        if step.name in GNB_STEPS:
             args["gnb"] = self._mobility_target(task, step.args["gnb"])
         commands.COMMANDS[step.cmd](self.state, args)
 

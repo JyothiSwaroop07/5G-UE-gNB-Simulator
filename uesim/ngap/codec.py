@@ -22,12 +22,51 @@ def ngap_type(name):
     raise AttributeError("ASN.1 type %s not found in pycrate NGAP modules" % name)
 
 
+def _length(buf, i):
+    """APER length determinant at buf[i]: (length, bytes used)."""
+    if buf[i] & 0x80 == 0:
+        return buf[i], 1
+    if buf[i] & 0xC0 == 0x80:
+        return ((buf[i] & 0x3F) << 8) | buf[i + 1], 2
+    raise ValueError("fragmented")
+
+
+def _scan_ids(buf):
+    """AMF-UE-NGAP-ID and RAN-UE-NGAP-ID read straight from the APER bytes of a message pycrate cannot decode.
+
+    Walks the list of protocolIEs without decoding their contents, so a bad IE somewhere else in the message
+    does not matter. Best effort: whatever was found before anything unexpected is returned."""
+    found = {}
+    try:
+        i = 3                                     # message type, procedure code, criticality
+        n, used = _length(buf, i)
+        i += used + 1                             # the value, then its extension bit byte
+        count = (buf[i] << 8) | buf[i + 1]
+        i += 2
+        for _ in range(count):
+            ie_id = (buf[i] << 8) | buf[i + 1]
+            i += 3                                # id (2 bytes), criticality
+            n, used = _length(buf, i)
+            i += used
+            v = buf[i:i + n]
+            i += n
+            if ie_id == IE["AMF-UE-NGAP-ID"]:     # INTEGER (0..2^40-1): 3 bit length, then the octets
+                found[ie_id] = int.from_bytes(v[1:1 + (v[0] >> 5) + 1], "big")
+            elif ie_id == IE["RAN-UE-NGAP-ID"]:   # INTEGER (0..2^32-1): 2 bit length, then the octets
+                found[ie_id] = int.from_bytes(v[1:1 + (v[0] >> 6) + 1], "big")
+            if len(found) == 2:
+                break
+    except (IndexError, ValueError):
+        pass
+    return found
+
+
 def dec_header(buf):
-    """Kind and procedure code only, for a message whose body pycrate cannot decode."""
+    """Kind, procedure code and the UE IDs, for a message whose body pycrate cannot decode."""
     if len(buf) < 2 or ((buf[0] >> 5) & 3) > 2:
         return None
     kind = ("initiatingMessage", "successfulOutcome", "unsuccessfulOutcome")[(buf[0] >> 5) & 3]
-    return Msg(kind, buf[1], "Undecoded(procedure %d)" % buf[1], {})
+    return Msg(kind, buf[1], "Undecoded(procedure %d)" % buf[1], _scan_ids(buf))
 
 def ie(key, crit, val, type_name=None):
     """One protocolIE. `key` indexes IE; `type_name` only if the ASN.1 type is named differently."""

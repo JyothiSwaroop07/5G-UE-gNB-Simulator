@@ -152,9 +152,23 @@ def _released_amf_id(m, default):
 def n2(ue, target, tac=None, register=None):
     """N2 handover: Handover Required to the AMF, which runs it through the target gNB.
 
+    Two messages reach a gNB before the UE is bound to it (the Handover Request at the target, the UE Context
+    Release at the source once the UE has moved), so each gNB gets a mailbox for them. That keeps many UEs
+    handing over at the same time from taking each other's messages.
+
     Returns True if the UE also sent a Mobility Registration Update."""
     _check(ue, target)
     source = ue.gnb
+    ho_keys, rel_keys = [("ho", ue.amf_id)], [("rel", ue.ran_id), ("relamf", ue.amf_id)]
+    ho_box, rel_box = target.expect(*ho_keys), source.expect(*rel_keys)
+    try:
+        return _n2(ue, source, target, tac, register, ho_box, rel_box)
+    finally:
+        target.forget(*ho_keys)
+        source.forget(*rel_keys)
+
+
+def _n2(ue, source, target, tac, register, ho_box, rel_box):
     tmo = _timeout(ue)
     target.select_tac(tac)
     source_amf_id, source_ran_id = ue.amf_id, ue.ran_id
@@ -168,9 +182,9 @@ def n2(ue, target, tac=None, register=None):
     log.info("gNB%d: Handover Required sent (target gNB%d TAC=%s)", source.id, target.id,
              target.active_tac.hex())
 
-    # the AMF asks the target gNB (no UE is bound there yet, so it arrives in the gNB's own inbox);
+    # the AMF asks the target gNB (no UE is bound there yet, so it arrives in this handover's mailbox);
     # if the target refuses, only the UE on the source hears about it
-    src, req = _poll([(target, {PROC["HandoverResourceAllocation"]}),
+    src, req = _poll([(ho_box, {PROC["HandoverResourceAllocation"]}),
                       (ue, {PROC["HandoverPreparation"]})], tmo)
     if src is ue:
         raise RuntimeError("Handover Preparation Failure: %s" % (_cause(req),))
@@ -199,8 +213,8 @@ def n2(ue, target, tac=None, register=None):
         _registration_update(ue)
 
     try:
-        # the UE has left the source gNB, so its release command arrives in the source gNB's own inbox
-        rel = source.wait({PROC["UEContextRelease"]}, tmo)
+        # the UE has left the source gNB, so its release command arrives in this handover's source mailbox
+        rel = rel_box.wait({PROC["UEContextRelease"]}, tmo)
     except TimeoutError:
         log.warning("gNB%d: no UE Context Release Command from the AMF after handover", source.id)
         return registered

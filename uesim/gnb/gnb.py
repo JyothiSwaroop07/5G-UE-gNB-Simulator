@@ -46,6 +46,16 @@ def wait_on(inbox, codes, timeout, who):
             return m
         log.info("%s: ignoring %s", who, m.name)
 
+class Mailbox:
+    """A one-shot inbox a procedure opens for messages that reach the gNB before the UE is bound to it
+    (the Handover Request at the target gNB, the UE Context Release at the source gNB after the move)."""
+
+    def __init__(self, who):
+        self.inbox = queue.SimpleQueue()
+        self.who = who
+
+    def wait(self, codes, timeout):
+        return wait_on(self.inbox, codes, timeout, self.who)
 
 class Gnb:
     def __init__(self, cfg, plmn, amf):
@@ -65,6 +75,9 @@ class Gnb:
         self.by_ran = {}                # RAN-UE-NGAP-ID -> Ue
         self.by_amf = {}                # AMF-UE-NGAP-ID -> Ue (messages that carry only this one)
         self.by_tmsi = {}               # 5G-S-TMSI -> Ue (paging)
+
+        self.expected = {}              # ("ho", AMF id) / ("rel", RAN id) / ("relamf", AMF id) -> Mailbox, during an N2 handover
+
         self._ran_next = 0
         self._lock = threading.Lock()
         self._send_lock = threading.Lock()
@@ -151,9 +164,36 @@ class Gnb:
         ue = self.by_ran.get(ran) if ran is not None else None
         if ue is None and amf is not None:
             ue = self.by_amf.get(amf)
+        if ue is None and self.expected:
+            ue = self._expected(m, ran, amf)
         if ue is None and m.code in UE_PROCS and len(self.by_ran) == 1:
             ue = next(iter(self.by_ran.values()))
         return ue
+
+    def _expected(self, m, ran, amf):
+        """The Mailbox of an N2 handover that waits for this message, or None."""
+        if m.code == PROC["HandoverResourceAllocation"]:
+            box = self.expected.get(("ho", amf))
+            if box is None:        # the AMF used another AMF-UE-NGAP-ID: fine if only one handover is open here
+                open_ = [b for k, b in list(self.expected.items()) if k[0] == "ho"]
+                box = open_[0] if len(open_) == 1 else None
+            return box
+        if m.code == PROC["UEContextRelease"]:
+            return self.expected.get(("rel", ran)) or self.expected.get(("relamf", amf))
+        return None
+
+    def expect(self, *keys):
+        """Open a Mailbox that gets the messages matching `keys` (see `expected`)."""
+        box = Mailbox("gNB%d" % self.id)
+        with self._lock:
+            for k in keys:
+                self.expected[k] = box
+        return box
+
+    def forget(self, *keys):
+        with self._lock:
+            for k in keys:
+                self.expected.pop(k, None)
 
     def alloc_ran_id(self):
         with self._lock:

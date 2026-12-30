@@ -1,0 +1,13 @@
+{
+  "name": "n2_loop",
+  "ues": {"first": 10001, "count": 3},
+  "rate": 50,
+  "gnbs": [1, 2],
+  "timeout": "10s",
+  "flow": [
+    {"do": "register"},
+    {"do": "pdu", "wait": "1s"},
+    {"repeat": 2, "flow": [{"do": "n2_handover", "gnb": "next", "wait": "3s"}]},
+    {"do": "deregister"}
+  ]
+}

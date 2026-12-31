@@ -8,6 +8,7 @@ from .constants import QOS_ADD_MOD_REQ_LIST_IE, QOS_SETUP_REQ_LIST_IE
 
 log = logging.getLogger("sim")
 
+HO_TAG = b"UEHO"
 
 def decode_qfis(transfer):
     try:
@@ -47,7 +48,7 @@ def _encode(type_name, value):
 
 
 def handover_required_transfer():
-    return _encode("HandoverRequiredTransfer", {})
+    return _encode("HandoverRequiredTransfer", {"directForwardingPathAvailability": "direct-path-available"})
 
 
 def handover_ack_transfer(qfis, n3_ip):
@@ -86,11 +87,27 @@ def _rrc_handover_command():
                                                     {"handoverCommandMessage": message}))})
         return obj.to_uper()
 
-def source_to_target_container(plmn, source_cell, target_cell):
+def ho_tag(gnb_id, ran_id):
+    """Marks a handover as ours: the source gNB and RAN-UE-NGAP-ID. The AMF passes the container on untouched,
+    so the Handover Request at the target gNB still carries it, whatever AMF-UE-NGAP-ID the target AMF chose."""
+    return HO_TAG + gnb_id.to_bytes(4, "big") + ran_id.to_bytes(4, "big")
+
+
+def read_ho_tag(container):
+    """(source gNB ID, source RAN-UE-NGAP-ID) from a container made with `ho_tag`, else None."""
+    if not isinstance(container, (bytes, bytearray)):
+        return None
+    i = bytes(container).find(HO_TAG)
+    if i < 0 or len(container) < i + 12:
+        return None
+    return (int.from_bytes(container[i + 4:i + 8], "big"), int.from_bytes(container[i + 8:i + 12], "big"))
+
+
+def source_to_target_container(plmn, source_cell, target_cell, tag=b""):
     """Opaque to the AMF; carries the target cell the source gNB picked and the UE history."""
     src = ("nR-CGI", {"pLMNIdentity": plmn, "nRCellIdentity": (source_cell, 36)})
     return _encode("SourceNGRANNode-ToTargetNGRANNode-TransparentContainer", {
-        "rRCContainer": _rrc_handover_preparation_information(),
+        "rRCContainer": _rrc_handover_preparation_information() + tag,
         "targetCell-ID": ("nR-CGI", {"pLMNIdentity": plmn, "nRCellIdentity": (target_cell, 36)}),
         "uEHistoryInformation": [{"lastVisitedCellInformation": ("nGRANCell", {
             "globalCellID": src, "cellType": {"cellSize": "small"}, "timeUEStayedInCell": 10,

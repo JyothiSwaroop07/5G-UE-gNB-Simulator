@@ -1,7 +1,7 @@
 {
   "name": "n2_loop",
-  "ues": {"first": 10001, "count": 3},
-  "rate": 50,
+  "ues": {"first": 1, "count": 1000},
+  "rate": 10,
   "gnbs": [1, 2],
   "timeout": "10s",
   "flow": [

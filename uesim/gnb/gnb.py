@@ -162,19 +162,22 @@ class Gnb:
             else:
                 amf = ids[1]
         ue = self.by_ran.get(ran) if ran is not None else None
+        if ue is None and self.expected:        # before by_amf: AMF-UE-NGAP-IDs of two AMFs can be the same number
+            ue = self._expected(m, ran, amf)
         if ue is None and amf is not None:
             ue = self.by_amf.get(amf)
-        if ue is None and self.expected:
-            ue = self._expected(m, ran, amf)
         if ue is None and m.code in UE_PROCS and len(self.by_ran) == 1:
             ue = next(iter(self.by_ran.values()))
+        return ue
         return ue
 
     def _expected(self, m, ran, amf):
         """The Mailbox of an N2 handover that waits for this message, or None."""
         if m.code == PROC["HandoverResourceAllocation"]:
-            box = self.expected.get(("ho", amf))
-            if box is None:        # the AMF used another AMF-UE-NGAP-ID: fine if only one handover is open here
+            # Not the AMF-UE-NGAP-ID: a target AMF picks its own, and two AMFs can hand out the same number.
+            tag = transfers.read_ho_tag(m.ies.get(IE["SourceToTarget-TransparentContainer"]))
+            box = self.expected.get(("ho",) + tag) if tag else None
+            if box is None:        # no tag (another gNB, or an AMF that rewrote it): fine if only one handover is open
                 open_ = [b for k, b in list(self.expected.items()) if k[0] == "ho"]
                 box = open_[0] if len(open_) == 1 else None
             return box

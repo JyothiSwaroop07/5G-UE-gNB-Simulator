@@ -1,6 +1,8 @@
 """Splitting one config and one scenario over several daemons. Pure functions: no processes, no sockets."""
 import copy
 
+from ..load.scenario import GNB_STEPS
+
 
 def gnb_stride(cfg):
     """Daemon d uses the configured gNB IDs plus d * stride, so no two daemons share a gNB ID."""
@@ -59,7 +61,7 @@ def split_scenario(scn, d, n, stride, default_gnb):
     for item in _items(out.get("flow")):
         if isinstance(item.get("rate"), (int, float)):      # a per-step cap
             item["rate"] = item["rate"] / n
-        if item.get("do") == "mobility" and isinstance(item.get("gnb"), int):
+        if item.get("do") in GNB_STEPS and isinstance(item.get("gnb"), int):
             item["gnb"] += d * stride                      # next / prev / random stay as they are
     return out
 

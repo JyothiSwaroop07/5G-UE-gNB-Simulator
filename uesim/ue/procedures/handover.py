@@ -159,7 +159,7 @@ def n2(ue, target, tac=None, register=None):
     Returns True if the UE also sent a Mobility Registration Update."""
     _check(ue, target)
     source = ue.gnb
-    ho_keys, rel_keys = [("ho", ue.amf_id)], [("rel", ue.ran_id), ("relamf", ue.amf_id)]
+    ho_keys, rel_keys = [("ho", source.id, ue.ran_id)], [("rel", ue.ran_id), ("relamf", ue.amf_id)]
     ho_box, rel_box = target.expect(*ho_keys), source.expect(*rel_keys)
     try:
         return _n2(ue, source, target, tac, register, ho_box, rel_box)
@@ -174,7 +174,8 @@ def _n2(ue, source, target, tac, register, ho_box, rel_box):
     source_amf_id, source_ran_id = ue.amf_id, ue.ran_id
     target_ran_id = target.alloc_ran_id()       # the target gNB chooses it
 
-    container = transfers.source_to_target_container(source.plmn, source.cell_id, target.cell_id)
+    container = transfers.source_to_target_container(source.plmn, source.cell_id, target.cell_id,
+                                                      transfers.ho_tag(source.id, source_ran_id))
     items = [{"pDUSessionID": ue.psi, "handoverRequiredTransfer": transfers.handover_required_transfer()}]
     source.send(messages.handover_required(
         source_amf_id, source_ran_id, (target.plmn, target.id, target.bits),
@@ -187,7 +188,7 @@ def _n2(ue, source, target, tac, register, ho_box, rel_box):
     src, req = _poll([(ho_box, {PROC["HandoverResourceAllocation"]}),
                       (ue, {PROC["HandoverPreparation"]})], tmo)
     if src is ue:
-        raise RuntimeError("Handover Preparation Failure: %s" % (_cause(req),))
+        raise RuntimeError("Handover Preparation Failure gNB%d -> gNB%d: %s" % (source.id, target.id, _cause(req)))
     target_amf_id = req.ies.get(IE["AMF-UE-NGAP-ID"])
     sessions = req.ies.get(IE["PDUSessionResourceSetupListHOReq"]) or [{"pDUSessionID": ue.psi}]
     log.info("gNB%d: Handover Request received (AMF-UE-NGAP-ID %s)", target.id, target_amf_id)
@@ -198,7 +199,7 @@ def _n2(ue, source, target, tac, register, ho_box, rel_box):
 
     cmd = ue.wait({PROC["HandoverPreparation"]}, tmo)
     if cmd.kind != "successfulOutcome":
-        raise RuntimeError("Handover Preparation Failure: %s" % (_cause(cmd),))
+        raise RuntimeError("Handover Preparation Failure gNB%d -> gNB%d: %s" % (source.id, target.id, _cause(cmd)))
     log.info("gNB%d: Handover Command received", source.id)
 
     # the UE is now on the target

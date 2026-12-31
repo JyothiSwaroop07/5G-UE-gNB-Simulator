@@ -136,19 +136,6 @@ The UE sends a PDU Session Modification Request and waits for the network's PDU 
 
 The request carries a requested QoS rule with one packet filter. With no options the filter matches all traffic on the existing default QoS flow. The options below describe the traffic and, optionally, ask for a new flow:
 
-**PDU session release**
-
-```
-register -> pdu -> pdu-release
-register -> pdu internet -> pdu ims --psi 2 -> pdu-release --psi 2
-```
-
-The UE sends a PDU Session Release Request and waits for the network's PDU Session Release Command. It then answers with a PDU Session Release Complete. The UE must be registered, connected (not idle) and have at least one PDU session. Without `--psi` the highest PSI in use is released.
-
-Don't confuse it with `release`, which only releases the UE context on the gNB side and takes the UE to idle. The PDU sessions stay.
-
-The Command can arrive in an NGAP PDU Session Resource Release Command (the gNB answers with a Release Response and passes the NAS message to the UE) or in a plain Downlink NAS Transport. Both are handled. If the SMF rejects the request, the command fails with the 5GSM cause. When the last session is released, the UE IP and the QoS flows the UE knows about are cleared. If nothing arrives, the command ends when `scenario.procedure_timeout` expires.
-
 | Option | Meaning |
 |---|---|
 | `--remote-ip` | Remote IPv4 address to match. `a.b.c.d/len` matches a whole prefix, a plain address matches that host only |
@@ -164,6 +151,19 @@ The Command can arrive in an NGAP PDU Session Resource Release Command (the gNB 
 The filter only tells the SMF what traffic to treat differently. The simulator does not send any user-plane traffic.
 
 The Command can arrive in an NGAP PDU Session Resource Modify Request (the gNB answers with a Modify Response and passes the NAS message to the UE) or in a plain Downlink NAS Transport. Both are handled. If the SMF rejects the request, the command fails with the 5GSM cause. The QoS flows the UE knows about are updated from the Command and shown by `status`. If nothing arrives, the command ends when `scenario.procedure_timeout` expires.
+
+**PDU session release**
+
+```
+register -> pdu -> pdu-release
+register -> pdu internet -> pdu ims --psi 2 -> pdu-release --psi 2
+```
+
+The UE sends a PDU Session Release Request and waits for the network's PDU Session Release Command. It then answers with a PDU Session Release Complete. The UE must be registered, connected (not idle) and have at least one PDU session. Without `--psi` the highest PSI in use is released.
+
+Don't confuse it with `release`, which only releases the UE context on the gNB side and takes the UE to idle. The PDU sessions stay.
+
+The Command can arrive in an NGAP PDU Session Resource Release Command (the gNB answers with a Release Response and passes the NAS message to the UE) or in a plain Downlink NAS Transport. Both are handled. If the SMF rejects the request, the command fails with the 5GSM cause. When the last session is released, the UE IP and the QoS flows the UE knows about are cleared. If nothing arrives, the command ends when `scenario.procedure_timeout` expires.
 
 ## Load testing
 
@@ -232,6 +232,8 @@ Quiet logging and the pycrate shortcut are switched on only while a run is activ
 | `mobility` | `gnb`: a gNB ID, or `next`, `prev`, `random` (relative to the UE's current gNB, within `gnbs`). `tac` |
 | `paging` | `retries` (pages to ignore), `timeout` (how long to wait for a page) |
 | `deregister` | `switch_off` |
+| `xn_handover` | `gnb`: same values as `mobility` |
+| `n2_handover` | `gnb`: same values as `mobility`. `register`: `false` skips the Registration after the handover |
 
 Every step also accepts:
 - `wait`: pause before this step, counted from the end of the previous one (`"500ms"`, `"2s"`)
@@ -246,7 +248,20 @@ To repeat a group of steps, use `{"repeat": 12, "flow": [ ... ]}`. A mobility up
 
 `split` divides the UEs by percentage (the percentages must add up to 100) and can be nested. The shares are exact to within a few UEs, for any count.
 
-Handover steps are not available in load scenarios.
+**Handover steps**
+
+A handover needs a connected UE, so put it before any `release`. Xn handover also needs an active PDU session.
+
+```json
+"flow": [
+  {"do": "register"},
+  {"do": "pdu", "dnn": "internet", "wait": "1s"},
+  {"do": "xn_handover", "gnb": "next", "wait": "2s"},
+  {"do": "n2_handover", "gnb": "next", "wait": "2s"}
+]
+```
+
+List at least two gNBs in `gnbs`. Xn handover only works when both gNBs are on the same AMF. N2 handover works within one AMF or between two, and `scenario.handover_registration_delay` applies when the UE registers afterwards.
 
 ### Reading `load status`
 
@@ -273,7 +288,7 @@ The `errors:` list at the bottom groups the most common failure messages. `WARNI
 
 - **UE state is kept.** Finished UEs stay in the daemon (about 5 to 6 KB each), so a 100000 UE run adds roughly half a GB. To reuse the same UE numbers for another run, restart the daemon or use new numbers.
 - **Different rates per step.** A step's `rate` only caps it, it cannot push it above the rate at which UEs reach it. To register at 2 cps and then add PDU sessions at 5 cps, run two scenarios one after the other on the same UE numbers.
-  But triigering the load with multirate for multiple procedures is not supported
+  But triggering the load with multirate for multiple procedures is not supported
 - **One process uses about one CPU core** (Python). A long flow costs several milliseconds of CPU per UE, so about 100 to 125 UEs per second per process. For more, we need to run several daemons with different `gnb_id`s, `--socket` paths and IMSI ranges which i will update the actual procedure and support soon.
 - **Check the AMF side too.** The AMF has to accept the extra gNBs, and the subscribers must exist.
 - **Don't use manual commands on UE numbers a run is using.**
@@ -293,7 +308,6 @@ The `errors:` list at the bottom groups the most common failure messages. `WARNI
 | `ue.imei`, `ue.svn` (or `ue.imeisv`) | Equipment identity sent when the AMF asks for it |
 | `scenario.paging_retries_before_response` | Pages to ignore before answering |
 | `scenario.paging_wait_timeout` | How long `paging` waits for the AMF |
-| `scenario.procedure_timeout` | Time limit for mobility, deregistration, handover and PDU session modification |
 | `scenario.registration_complete_delay` | Delay after receiving Registration Accept and before sending Registration Complete; accepts durations such as `500ms` or `2s` (default `0s`) |
 | `scenario.handover_registration_delay` | Delay after Handover Notify before sending the Registration during n2-handover, for example `100ms`, `2s` (default `1s`) |
 | `scenario.pdu_session_id` | PDU session ID used first (default 1) |

@@ -42,6 +42,7 @@ Security: NIA1 integrity and NEA0 (no ciphering) only.
 pip install pycrate CryptoMobile cryptography
 ```
 (Note: If the above package installation doesn't work, use a python venv)
+python3 -m venv ~/uesim && source ~/uesim/bin/activate and then u can do pip install
 
 ## Quick start
 
